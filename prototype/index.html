@@ -300,9 +300,12 @@
 
       <!-- Middle Conveyor Zone -->
       <div id="conveyor-zone" class="conveyor-zone relative px-2 py-2 bg-[#14181f] border-b border-slate-800 flex flex-col justify-between">
-        <div class="flex items-center justify-between text-xs text-slate-400 px-1 shrink-0">
-          <span id="belt-speed-label" class="font-mono text-xs text-slate-300">BELT: 1.0x</span>
-          <span id="belt-hint-label" class="text-xs text-slate-400 truncate ml-2">Drag UP to Pass • DOWN to Socket</span>
+        <div class="flex items-center justify-between gap-2 text-xs text-slate-400 px-1 shrink-0">
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="player-queue-badge" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300">IN Q <span class="tracking-widest">○○○</span></span>
+            <span id="belt-speed-label" class="font-mono text-xs text-slate-300">1.00x</span>
+          </div>
+          <span id="belt-hint-label" class="text-xs text-slate-400 truncate">Drag UP to Pass • DOWN to Socket</span>
         </div>
 
         <!-- Conveyor + Left Shutter + Right Trash Chute -->
@@ -524,24 +527,36 @@
     return !!a && !!b && a.shape === b.shape && a.color === b.color && a.motif === b.motif;
   }
 
+  const COLOR_CHIP_STYLES = {
+    vermilion: 'bg-red-500/25 text-red-200 border-red-400/75',
+    cobalt:    'bg-blue-500/25 text-blue-200 border-blue-400/75',
+    emerald:   'bg-emerald-500/25 text-emerald-200 border-emerald-400/75',
+    amber:     'bg-amber-500/25 text-amber-200 border-amber-400/75'
+  };
+
+  function colorChip(colorKey, text) {
+    const cls = COLOR_CHIP_STYLES[colorKey] || 'bg-slate-700 text-slate-100 border-slate-500';
+    return `<span class="inline-block px-1.5 py-0 rounded border font-extrabold leading-tight ${cls}">${text}</span>`;
+  }
+
   function formatCallout(part, tier, escalated = false) {
     const s = LEXICON.shape[part.shape];
     const c = LEXICON.color[part.color];
     const m = LEXICON.motif[part.motif];
-    if (tier === 1) return `NEED: <strong>${s.t1} ${c.t1}</strong> + <strong>${m.t1}</strong>!`;
-    if (tier === 2) return `PASS: <strong>${s.t2} ${c.t2}</strong> w/ <strong>${m.t2}</strong>!`;
-    if (tier === 3) return `TOSS THE <strong>${c.t3.toUpperCase()} ${s.t3.toUpperCase()}</strong> (<strong>${m.t3}</strong>)!`;
-    if (!escalated) return `GIMME <strong>${c.t4.toUpperCase()} ${m.t4.toUpperCase()}</strong>!!`;
-    return `NO, THE <strong>${s.t3.toUpperCase()}</strong>! <strong>${s.t1} ${c.t1} ${m.t1}</strong>!!`;
+    if (tier === 1) return `NEED: <strong>${s.t1}</strong> ${colorChip(part.color, c.t1)} + <strong>${m.t1}</strong>!`;
+    if (tier === 2) return `PASS: <strong>${s.t2}</strong> ${colorChip(part.color, c.t2)} w/ <strong>${m.t2}</strong>!`;
+    if (tier === 3) return `TOSS ${colorChip(part.color, c.t3.toUpperCase())} <strong>${s.t3.toUpperCase()}</strong> (<strong>${m.t3}</strong>)!`;
+    if (!escalated) return `GIMME ${colorChip(part.color, c.t4.toUpperCase())} <strong>${m.t4.toUpperCase()}</strong>!!`;
+    return `NO, THE <strong>${s.t3.toUpperCase()}</strong>! <strong>${s.t1}</strong> ${colorChip(part.color, c.t1)} <strong>${m.t1}</strong>!!`;
   }
 
   function buildContrastiveRejection(sent, needed) {
     const diffs = [];
-    if (sent.color !== needed.color) diffs.push(`That's ${LEXICON.color[sent.color].t1}`);
+    if (sent.color !== needed.color) diffs.push(`That's ${colorChip(sent.color, LEXICON.color[sent.color].t1)}`);
     if (sent.shape !== needed.shape) diffs.push(`wrong shape (${LEXICON.shape[sent.shape].t2})`);
     if (sent.motif !== needed.motif && diffs.length === 0) diffs.push(`that's ${LEXICON.motif[sent.motif].t2}`);
-    const needCue = `${LEXICON.shape[needed.shape].t1} ${LEXICON.color[needed.color].t1} + ${LEXICON.motif[needed.motif].t1}`;
-    return `${diffs[0] || 'Wrong piece'}—I need <strong>${needCue}</strong>!`;
+    const needCue = `<strong>${LEXICON.shape[needed.shape].t1}</strong> ${colorChip(needed.color, LEXICON.color[needed.color].t1)} + <strong>${LEXICON.motif[needed.motif].t1}</strong>`;
+    return `${diffs[0] || 'Wrong piece'}—need ${needCue}!`;
   }
 
   // =========================================================================
@@ -667,11 +682,13 @@
   // =========================================================================
   // 4. GAME STATE & LEVEL CONFIGS
   // =========================================================================
+  const QUEUE_CAP = 3;
+
   const SOLO_LEVELS = {
-    1: { level: 1, duration: 60, beltSec: 10.0, slots: 3, quota: 5, pool: 'l1', tier: 1, spawnInterval: 1.55 },
-    2: { level: 2, duration: 75, beltSec: 9.5,  slots: 3, quota: 6, pool: 'l23', tier: 2, spawnInterval: 1.50 },
-    3: { level: 3, duration: 75, beltSec: 9.0,  slots: 4, quota: 6, pool: 'l23', tier: 3, spawnInterval: 1.45 },
-    4: { level: 4, duration: 90, beltSec: 8.5,  slots: 4, quota: 7, pool: 'all', tier: 4, spawnInterval: 1.38 }
+    1: { level: 1, duration: 60, beltSec: 11.5, slots: 3, quota: 4, pool: 'l1',  tier: 1, spawnInterval: 2.50 },
+    2: { level: 2, duration: 75, beltSec: 10.5, slots: 3, quota: 5, pool: 'l23', tier: 2, spawnInterval: 2.25 },
+    3: { level: 3, duration: 75, beltSec: 9.8,  slots: 4, quota: 5, pool: 'l23', tier: 3, spawnInterval: 2.05 },
+    4: { level: 4, duration: 90, beltSec: 9.0,  slots: 4, quota: 6, pool: 'all', tier: 4, spawnInterval: 1.85 }
   };
 
   const TEAMMATES_ALL = [
@@ -696,17 +713,19 @@
     elapsed: 0,
     timeLeft: 60,
     duration: 60,
-    beltBaseSec: 10,
+    beltBaseSec: 11.5,
     beltSpeedMult: 1.0,
     jamTimer: 0,
     integrity: 100,
     quotaDone: 0,
-    quotaTarget: 5,
+    quotaTarget: 4,
     clutchSaves: 0,
     widgetsBuilt: 0,
 
     slots: [],
     beltItems: [],
+    playerInputQueue: [],
+    aiInputQueue: [],
     nextUid: 1,
     spawnAccum: 0,
     aiIncomingAccum: 0,
@@ -736,6 +755,7 @@
   const elHudIntBar = document.getElementById('hud-integrity-bar');
   const elUpperZone = document.getElementById('upper-zone');
   const elBeltSurface = document.getElementById('belt-surface');
+  const elPlayerQueueBadge = document.getElementById('player-queue-badge');
   const elBeltSpeedLabel = document.getElementById('belt-speed-label');
   const elBeltHintLabel = document.getElementById('belt-hint-label');
   const elTrashChute = document.getElementById('trash-chute');
@@ -846,18 +866,48 @@
   }
 
   // =========================================================================
-  // 6. BELT ITEM SPAWNING & DOM RENDERING
+  // 6. PIXEL-SAFE BELT SPACING, INPUT QUEUES & DOM RENDERING
   // =========================================================================
+  function getMinGapPct() {
+    const beltW = elBeltSurface.clientWidth || 280;
+    // 56px tile + 18px guaranteed breathing room = 74px minimum center-to-center spacing
+    return Math.max(24, Math.min(34, (74 / beltW) * 100));
+  }
+
+  function getMaxBeltItems() {
+    const beltW = elBeltSurface.clientWidth || 280;
+    return Math.max(3, Math.min(5, Math.floor((beltW - 10) / 72)));
+  }
+
+  function canEnterBeltLeft() {
+    if (app.beltItems.length >= getMaxBeltItems()) return false;
+    const minGap = getMinGapPct();
+    return !app.beltItems.some(it => !it.held && it.xPct < minGap);
+  }
+
+  function enqueuePlayerInput(part, fromTag, passCount = 0) {
+    if (app.playerInputQueue.length >= QUEUE_CAP) return false;
+    app.playerInputQueue.push({ part, fromTag, passCount });
+    updateHUD();
+    return true;
+  }
+
+  function renderQueuePips(count, cap = QUEUE_CAP) {
+    let out = '';
+    for (let i = 0; i < cap; i++) {
+      out += i < count ? '●' : '○';
+    }
+    return out;
+  }
+
   function spawnBeltPart(part, opts = {}) {
-    if (app.beltItems.length >= 6 && !opts.force) return null;
-    const tooClose = app.beltItems.some(it => !it.held && it.xPct < 14);
-    if (tooClose && !opts.force) return null;
+    if (!opts.force && !canEnterBeltLeft()) return null;
 
     const uid = app.nextUid++;
     const item = {
       uid,
       part,
-      xPct: opts.xPct ?? 2,
+      xPct: opts.xPct ?? 8,
       fromTag: opts.fromTag || null,
       passCount: opts.passCount || 0,
       held: false,
@@ -969,6 +1019,9 @@
       const moodColor = wait > 8 ? 'text-red-400' : wait > 4 ? 'text-amber-300' : 'text-emerald-400';
       const barColor = wait > 8 ? 'bg-red-500' : wait > 4 ? 'bg-amber-400' : 'bg-emerald-500';
 
+      const aiQCount = app.aiInputQueue.length;
+      const aiFull = aiQCount >= QUEUE_CAP;
+
       let calloutHTML = 'Standing by...';
       if (req) {
         if (app.aiReactionTimer > 0 && req.reactionText) {
@@ -995,9 +1048,14 @@
               <div class="h-full ${barColor} transition-all duration-150" style="width:${patiencePct.toFixed(0)}%"></div>
             </div>
           </div>
-          <div data-pass-id="ai" class="pass-target w-[82px] sm:w-[92px] shrink-0 rounded-xl border-2 border-dashed border-sky-500/70 bg-sky-500/10 flex flex-col items-center justify-center p-1.5 text-center transition-transform">
-            <span class="text-base leading-none">🤖</span>
-            <span class="text-xs font-extrabold text-sky-300 mt-1 leading-tight">PASS TO AI</span>
+          <div data-pass-id="ai" data-full="${aiFull ? 'true' : 'false'}" class="pass-target w-[86px] sm:w-[96px] shrink-0 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-1.5 text-center transition-transform ${
+            aiFull
+              ? 'border-red-500 bg-red-950/50 opacity-85'
+              : 'border-sky-500/70 bg-sky-500/10'
+          }">
+            <span class="text-base leading-none">${aiFull ? '🔒' : '🤖'}</span>
+            <span class="text-xs font-extrabold mt-0.5 leading-tight ${aiFull ? 'text-red-300' : 'text-sky-300'}">${aiFull ? 'Q FULL' : 'PASS AI'}</span>
+            <span class="text-xs font-mono tracking-widest mt-0.5 leading-none ${aiFull ? 'text-red-300' : 'text-slate-300'}">${renderQueuePips(aiQCount)}</span>
           </div>
         </div>
       `;
@@ -1006,7 +1064,7 @@
 
     const activeCallouts = app.teammates
       .filter(t => t.needPart && !t.readyDone)
-      .map(t => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border" style="background:${t.bg};border-color:${t.border};color:#f8fafc;"><strong>${t.initials}:</strong> ${LEXICON.shape[t.needPart.shape].t2} ${LEXICON.color[t.needPart.color].t1} ${LEXICON.motif[t.needPart.motif].t2}</span>`)
+      .map(t => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border" style="background:${t.bg};border-color:${t.border};color:#f8fafc;"><strong>${t.initials}:</strong> ${LEXICON.shape[t.needPart.shape].t2} ${colorChip(t.needPart.color, LEXICON.color[t.needPart.color].t1)} ${LEXICON.motif[t.needPart.motif].t2}</span>`)
       .join(' ');
 
     const gridClass = app.teammates.length === 5 ? 'pass-dock-grid-5' : 'grid gap-1.5';
@@ -1014,11 +1072,13 @@
 
     const targetsHTML = app.teammates.map(t => {
       const done = t.readyDone;
+      const qCount = t.inputQueue.length;
+      const isFull = qCount >= QUEUE_CAP;
       return `
-        <div data-pass-id="${t.id}" class="pass-target rounded-xl border-2 p-1 flex flex-col items-center justify-center min-h-[54px] text-center transition-transform"
-             style="background:${done ? 'rgba(16,185,129,0.18)' : t.bg}; border-color:${done ? '#10b981' : t.border};">
-          <span class="text-xs font-extrabold tracking-wide text-white leading-none">${t.initials}</span>
-          <span class="text-xs text-slate-200 mt-1 leading-none">${done ? 'READY ✓' : (t.needPart ? 'NEEDS' : 'OK')}</span>
+        <div data-pass-id="${t.id}" data-full="${isFull ? 'true' : 'false'}" class="pass-target rounded-xl border-2 p-1 flex flex-col items-center justify-center min-h-[56px] text-center transition-transform ${isFull ? 'opacity-80' : ''}"
+             style="background:${isFull ? 'rgba(127,29,29,0.55)' : done ? 'rgba(16,185,129,0.18)' : t.bg}; border-color:${isFull ? '#ef4444' : done ? '#10b981' : t.border};">
+          <span class="text-xs font-extrabold tracking-wide text-white leading-none">${isFull ? '🔒 ' : ''}${t.initials}</span>
+          <span class="text-xs font-mono tracking-widest mt-0.5 leading-none ${isFull ? 'text-red-300' : 'text-slate-200'}">${isFull ? 'FULL' : renderQueuePips(qCount)}</span>
         </div>
       `;
     }).join('');
@@ -1061,8 +1121,19 @@
     elHudIntText.className = `tabular-nums ${intVal <= 30 ? 'text-red-400' : intVal <= 60 ? 'text-amber-300' : 'text-emerald-400'}`;
     elHudIntBar.className = `h-full transition-all duration-200 ${intVal <= 30 ? 'bg-red-500' : intVal <= 60 ? 'bg-amber-400' : 'bg-emerald-500'}`;
 
+    const pq = app.playerInputQueue.length;
+    const pqFull = pq >= QUEUE_CAP;
+    elPlayerQueueBadge.className = `inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-xs font-bold ${
+      pqFull ? 'bg-red-950/70 border-red-500 text-red-300' :
+      pq > 0 ? 'bg-sky-950/70 border-sky-500/70 text-sky-300' :
+               'bg-slate-800 border-slate-700 text-slate-300'
+    }`;
+    elPlayerQueueBadge.innerHTML = pqFull
+      ? `IN Q <span class="font-mono">FULL</span>`
+      : `IN Q <span class="font-mono tracking-widest">${renderQueuePips(pq)}</span>`;
+
     elClutchBadge.textContent = `Saves: ${app.clutchSaves}`;
-    elBeltSpeedLabel.textContent = app.jamTimer > 0 ? 'BELT JAMMED!' : `BELT: ${app.beltSpeedMult.toFixed(2)}x`;
+    elBeltSpeedLabel.textContent = app.jamTimer > 0 ? 'JAM!' : `${app.beltSpeedMult.toFixed(2)}x`;
   }
 
   // =========================================================================
@@ -1086,6 +1157,8 @@
     app.aiIncomingAccum = 0;
     app.aiReactionTimer = 0;
     app.lastInteractionTime = 0;
+    app.playerInputQueue = [];
+    app.aiInputQueue = [];
 
     if (app.mode === 'first-shift') {
       app.duration = 60;
@@ -1101,8 +1174,8 @@
       elBpSubtitle.textContent = 'Drag matching parts from belt into slots';
       elBeltHintLabel.textContent = 'Beat 1: Socket matching parts';
       dealBlueprint(2, FIRST_SHIFT_PARTS, [FIRST_SHIFT_PARTS[0], FIRST_SHIFT_PARTS[1]]);
-      spawnBeltPart(FIRST_SHIFT_PARTS[0], { xPct: 24, force: true });
-      spawnBeltPart(FIRST_SHIFT_PARTS[1], { xPct: 54, force: true });
+      spawnBeltPart(FIRST_SHIFT_PARTS[0], { xPct: 22, force: true });
+      spawnBeltPart(FIRST_SHIFT_PARTS[1], { xPct: 56, force: true });
       setStatus('Beat 1: Drag the matching parts down into your slots!');
     } else if (app.mode === 'solo-shift') {
       const cfg = SOLO_LEVELS[app.soloLevel];
@@ -1116,21 +1189,22 @@
       elBeltHintLabel.textContent = 'Drag UP to AI • DOWN to Slot';
       dealBlueprint(cfg.slots, pool);
       pickNewAIRequest(pool, cfg.tier);
-      spawnBeltPart(pickNeededPlayerPart() || randChoice(pool), { xPct: 16, force: true });
-      spawnBeltPart(app.aiRequest.part, { xPct: 46, force: true });
+      spawnBeltPart(pickNeededPlayerPart() || randChoice(pool), { xPct: 18, force: true });
+      spawnBeltPart(app.aiRequest.part, { xPct: 52, force: true });
       setStatus(`Level ${cfg.level}: Build ${cfg.quota} widgets & help your AI partner!`);
     } else if (app.mode === 'multi-dock') {
       const numTeammates = app.playerCount - 1;
       app.teammates = TEAMMATES_ALL.slice(0, numTeammates).map(tm => ({
         ...tm,
         needPart: null,
-        readyDone: false
+        readyDone: false,
+        inputQueue: []
       }));
       const pool = app.readyUpWarmup ? LEVEL_1_PARTS : LEVEL_23_PARTS;
       app.duration = app.readyUpWarmup ? null : 75;
       app.timeLeft = app.readyUpWarmup ? null : 75;
-      app.beltBaseSec = app.readyUpWarmup ? 12.0 : 9.5;
-      app.quotaTarget = app.readyUpWarmup ? 1 : 5;
+      app.beltBaseSec = app.readyUpWarmup ? 12.5 : 10.5;
+      app.quotaTarget = app.readyUpWarmup ? 1 : 4;
       app.teammates.forEach(t => { t.needPart = randChoice(pool); });
 
       if (app.readyUpWarmup) {
@@ -1139,18 +1213,17 @@
         elBpSubtitle.textContent = 'Pass teammates their Ready parts to receive yours!';
         elBeltHintLabel.textContent = 'Zero pressure • Practice direct passes!';
         dealBlueprint(1, pool, [myReadyPart]);
-        app.teammates.forEach((t, idx) => {
-          spawnBeltPart(t.needPart, { xPct: 12 + idx * 15, force: true });
-        });
+        if (app.teammates[0]) spawnBeltPart(app.teammates[0].needPart, { xPct: 18, force: true });
+        if (app.teammates[1]) spawnBeltPart(app.teammates[1].needPart, { xPct: 52, force: true });
         setStatus('Ready-Up: Pass each teammate their requested part!');
       } else {
         elBpTitle.textContent = `${app.playerCount}-Player Dock Sandbox`;
         elBpSubtitle.textContent = `Direct pass to ${numTeammates} teammate${numTeammates > 1 ? 's' : ''}`;
-        elBeltHintLabel.textContent = 'Match shoutouts to teammate colors!';
+        elBeltHintLabel.textContent = 'Watch teammate queues (max 3)!';
         dealBlueprint(3, pool);
         spawnBeltPart(app.teammates[0].needPart, { xPct: 18, force: true });
-        spawnBeltPart(app.slots[0].part, { xPct: 48, force: true });
-        setStatus(`Direct-Pass Sandbox (${app.playerCount}P): Watch teammate shoutouts!`);
+        spawnBeltPart(app.slots[0].part, { xPct: 52, force: true });
+        setStatus(`Direct-Pass Sandbox (${app.playerCount}P): Full queues reject passes!`);
       }
     }
 
@@ -1341,7 +1414,8 @@
     const hoverKey = hit ? `${hit.type}:${hit.id ?? hit.index ?? 'trash'}` : null;
 
     document.querySelectorAll('.pass-target').forEach(el => {
-      el.style.transform = 'scale(1.05)';
+      const isFull = el.dataset.full === 'true';
+      el.style.transform = isFull ? '' : 'scale(1.05)';
       el.style.boxShadow = '';
     });
     document.querySelectorAll('.bp-slot').forEach(el => {
@@ -1350,8 +1424,13 @@
     elTrashChute.classList.remove('bg-red-950/70');
 
     if (hit?.type === 'pass') {
-      hit.el.style.transform = 'scale(1.13)';
-      hit.el.style.boxShadow = '0 0 0 3px rgba(56, 189, 248, 0.85)';
+      const isFull = hit.el.dataset.full === 'true';
+      if (isFull) {
+        hit.el.style.boxShadow = '0 0 0 3px rgba(239, 68, 68, 0.9)';
+      } else {
+        hit.el.style.transform = 'scale(1.13)';
+        hit.el.style.boxShadow = '0 0 0 3px rgba(56, 189, 248, 0.85)';
+      }
     } else if (hit?.type === 'slot' && !app.slots[hit.index]?.filled) {
       hit.el.style.transform = 'scale(1.06)';
     } else if (hit?.type === 'trash') {
@@ -1537,31 +1616,45 @@
   }
 
   function handlePassDrop(item, targetId) {
-    const wasClutch = item.inTrash;
-    if (wasClutch) {
-      app.clutchSaves += 1;
-      sfx.clutch();
-      showToast('CLUTCH PASS!', 50, 26, 'gold');
-    } else {
-      sfx.pass();
-    }
-
     if (app.mode === 'first-shift' || app.mode === 'solo-shift') {
+      if (app.aiInputQueue.length >= QUEUE_CAP) {
+        sfx.wrong();
+        showToast('AI QUEUE FULL!', 50, 26, 'red');
+        setStatus('AI Input Queue is full (3/3) — wait for a slot to clear!');
+        if (item.inTrash) handleTrashPart(item);
+        else returnToGhost(item);
+        updateHUD();
+        return;
+      }
+
+      const wasClutch = item.inTrash;
+      if (wasClutch) {
+        app.clutchSaves += 1;
+        sfx.clutch();
+        showToast('CLUTCH PASS!', 50, 26, 'gold');
+      } else {
+        sfx.pass();
+      }
+
       const req = app.aiRequest;
-      if (req && partsEqual(item.part, req.part)) {
-        removeBeltItem(item.uid);
+      const isMatch = !!(req && partsEqual(item.part, req.part));
+      const nextPasses = item.passCount + 1;
+      const partCopy = item.part;
+      removeBeltItem(item.uid);
+
+      // Enqueue into AI's 3-slot Input Queue (matches clear faster than wrong passes!)
+      app.aiInputQueue.push({
+        part: partCopy,
+        passCount: nextPasses,
+        isMatch,
+        drainAt: app.elapsed + (isMatch ? 1.1 : 2.6)
+      });
+
+      if (isMatch) {
         req.reactionText = randChoice(['YES! Locked it in!', 'BOOM! Spot on!', 'CLUTCH! Thank you!']);
         req.reactionOk = true;
         app.aiReactionTimer = 1.1;
-        setStatus('AI got its part! Passing a useful piece back soon.');
-        renderUpperZone();
-
-        const pNeed = pickNeededPlayerPart();
-        if (pNeed) {
-          setTimeout(() => {
-            if (app.running) spawnBeltPart(pNeed, { xPct: 4, fromTag: 'AI', force: true });
-          }, 750);
-        }
+        setStatus('AI got its part! Passing a useful piece into your Input Queue.');
 
         if (app.mode === 'first-shift') {
           app.beat3PassesDone += 1;
@@ -1577,8 +1670,8 @@
                 reactionText: '',
                 reactionOk: true
               };
-              spawnBeltPart(FIRST_SHIFT_PARTS[2], { xPct: 10, force: true });
-              spawnBeltPart(FIRST_SHIFT_PARTS[1], { xPct: 26, fromTag: 'AI', force: true });
+              enqueuePlayerInput(FIRST_SHIFT_PARTS[2], null, 0);
+              enqueuePlayerInput(FIRST_SHIFT_PARTS[1], 'AI', 0);
               renderUpperZone();
             }, 950);
           } else if (app.beat3PassesDone >= 2 && app.quotaDone >= app.quotaTarget) {
@@ -1589,37 +1682,30 @@
             }, 550);
           } else {
             app.aiRequest = null;
-            renderUpperZone();
             setStatus('AI all set! Socket your final parts to finish First Shift!');
           }
         } else {
           const cfg = SOLO_LEVELS[app.soloLevel];
+          const prevPart = req.part;
           setTimeout(() => {
-            if (app.running) pickNewAIRequest(getPoolByKey(cfg.pool), cfg.tier, req.part);
+            if (app.running) pickNewAIRequest(getPoolByKey(cfg.pool), cfg.tier, prevPart);
           }, 1100);
         }
       } else {
-        const nextPasses = item.passCount + 1;
-        const partCopy = item.part;
-        removeBeltItem(item.uid);
         sfx.wrong();
-
         if (req) {
           req.reactionText = buildContrastiveRejection(partCopy, req.part);
           req.reactionOk = false;
           app.aiReactionTimer = 1.9;
-          renderUpperZone();
         }
-
         if (nextPasses >= 4) {
           triggerBeltJam();
         } else {
-          setStatus(`AI bounced it back (${nextPasses}/3 bounces before Jam)!`);
-          setTimeout(() => {
-            if (app.running) spawnBeltPart(partCopy, { xPct: 4, fromTag: 'AI', passCount: nextPasses, force: true });
-          }, 550);
+          setStatus(`Wrong pass! Clogged AI queue (${app.aiInputQueue.length}/${QUEUE_CAP}) — bouncing back soon.`);
         }
       }
+
+      renderUpperZone();
       updateHUD();
       return;
     }
@@ -1630,18 +1716,51 @@
       return;
     }
 
-    if (tm.needPart && !tm.readyDone && partsEqual(item.part, tm.needPart)) {
-      removeBeltItem(item.uid);
-      showToast(`Sent to ${tm.name}!`, 50, 26, 'green');
+    if (tm.inputQueue.length >= QUEUE_CAP) {
+      sfx.wrong();
+      showToast(`${tm.name.toUpperCase()} QUEUE FULL!`, 50, 26, 'red');
+      setStatus(`${tm.name}'s Input Queue is full (3/3) — wait for them to clear!`);
+      if (item.inTrash) handleTrashPart(item);
+      else returnToGhost(item);
+      updateHUD();
+      return;
+    }
+
+    const wasClutch = item.inTrash;
+    if (wasClutch) {
+      app.clutchSaves += 1;
+      sfx.clutch();
+      showToast('CLUTCH PASS!', 50, 26, 'gold');
+    } else {
+      sfx.pass();
+    }
+
+    const isMatch = !!(tm.needPart && !tm.readyDone && partsEqual(item.part, tm.needPart));
+    const nextPasses = item.passCount + 1;
+    const partCopy = item.part;
+    removeBeltItem(item.uid);
+
+    tm.inputQueue.push({
+      part: partCopy,
+      passCount: nextPasses,
+      isMatch,
+      drainAt: app.elapsed + (isMatch ? 1.2 : 2.8)
+    });
+
+    if (isMatch) {
+      showToast(`Queued for ${tm.name}!`, 50, 26, 'green');
       setStatus(`${tm.name} caught the right part!`);
 
       if (app.readyUpWarmup) {
         tm.readyDone = true;
         const openSlot = app.slots.find(s => !s.filled);
-        const alreadyOnBelt = openSlot && app.beltItems.some(it => partsEqual(it.part, openSlot.part));
+        const alreadyOnBelt = openSlot && (
+          app.beltItems.some(it => partsEqual(it.part, openSlot.part)) ||
+          app.playerInputQueue.some(q => partsEqual(q.part, openSlot.part))
+        );
         if (openSlot && !alreadyOnBelt) {
           setTimeout(() => {
-            if (app.running) spawnBeltPart(openSlot.part, { xPct: 5, fromTag: tm.name, force: true });
+            if (app.running) enqueuePlayerInput(openSlot.part, tm.name, 0);
           }, 600);
         }
       } else {
@@ -1653,22 +1772,17 @@
           }
         }, 1200);
       }
-      renderUpperZone();
     } else {
-      const nextPasses = item.passCount + 1;
-      const partCopy = item.part;
-      removeBeltItem(item.uid);
       sfx.wrong();
       showToast(`${tm.name}: Wrong piece!`, 50, 26, 'amber');
       if (nextPasses >= 4) {
         triggerBeltJam();
       } else {
-        setStatus(`${tm.name} sent it back! (${nextPasses}/3 before Hot Potato Jam)`);
-        setTimeout(() => {
-          if (app.running) spawnBeltPart(partCopy, { xPct: 4, fromTag: tm.name, passCount: nextPasses, force: true });
-        }, 550);
+        setStatus(`${tm.name}'s queue (${tm.inputQueue.length}/${QUEUE_CAP}) will bounce it back!`);
       }
     }
+
+    renderUpperZone();
     updateHUD();
   }
 
@@ -1828,6 +1942,43 @@
 
       for (const item of toTrash) handleTrashPart(item);
 
+      // Drain AI Input Queue
+      if (app.aiInputQueue.length > 0 && app.elapsed >= app.aiInputQueue[0].drainAt) {
+        const doneItem = app.aiInputQueue.shift();
+        if (doneItem.isMatch) {
+          const pNeed = pickNeededPlayerPart();
+          if (pNeed) enqueuePlayerInput(pNeed, 'AI', 0);
+        } else if (doneItem.passCount < 4) {
+          enqueuePlayerInput(doneItem.part, 'AI', doneItem.passCount);
+        }
+        renderUpperZone();
+      }
+
+      // Drain Teammate Input Queues (2-6P Dock)
+      if (app.mode === 'multi-dock') {
+        let tmChanged = false;
+        for (const tm of app.teammates) {
+          if (tm.inputQueue.length > 0 && app.elapsed >= tm.inputQueue[0].drainAt) {
+            const doneItem = tm.inputQueue.shift();
+            if (!doneItem.isMatch && doneItem.passCount < 4) {
+              enqueuePlayerInput(doneItem.part, tm.name, doneItem.passCount);
+            }
+            tmChanged = true;
+          }
+        }
+        if (tmChanged) renderUpperZone();
+      }
+
+      // Always drain Player Input Queue onto belt first when pixel-safe left entry is clear
+      if (app.playerInputQueue.length > 0 && canEnterBeltLeft()) {
+        const nextQueued = app.playerInputQueue.shift();
+        spawnBeltPart(nextQueued.part, {
+          xPct: 8,
+          fromTag: nextQueued.fromTag,
+          passCount: nextQueued.passCount
+        });
+      }
+
       if (app.mode === 'first-shift') {
         if (app.firstBeat === 1 && app.elapsed - app.lastInteractionTime >= 3.0) {
           const targetItem = app.beltItems.find(it => !it.held && app.slots.some(s => !s.filled && partsEqual(s.part, it.part)));
@@ -1841,44 +1992,52 @@
         }
         if (app.beltItems.length === 0 && app.firstBeat === 1) {
           const need = pickNeededPlayerPart();
-          if (need) spawnBeltPart(need, { xPct: 12, force: true });
-        } else if (app.beltItems.length < 2 && app.firstBeat === 3) {
+          if (need) spawnBeltPart(need, { xPct: 14, force: true });
+        } else if (app.beltItems.length < 2 && app.firstBeat === 3 && app.playerInputQueue.length === 0) {
           app.spawnAccum += dt;
-          if (app.spawnAccum >= 1.6) {
+          if (app.spawnAccum >= 2.1 && canEnterBeltLeft()) {
             app.spawnAccum = 0;
             const part = app.aiRequest && Math.random() < 0.55 ? app.aiRequest.part : (pickNeededPlayerPart() || randChoice(FIRST_SHIFT_PARTS));
-            spawnBeltPart(part, { xPct: 3 });
+            spawnBeltPart(part, { xPct: 8 });
           }
         }
       } else if (app.mode === 'solo-shift') {
         const cfg = SOLO_LEVELS[app.soloLevel];
         app.spawnAccum += dt;
         if (app.spawnAccum >= cfg.spawnInterval / effectiveSpeed) {
-          app.spawnAccum = 0;
-          spawnBeltPart(pickBeltSpawnPart(getPoolByKey(cfg.pool)), { xPct: 3 });
+          if (app.playerInputQueue.length === 0 && canEnterBeltLeft()) {
+            app.spawnAccum = 0;
+            spawnBeltPart(pickBeltSpawnPart(getPoolByKey(cfg.pool)), { xPct: 8 });
+          }
         }
         app.aiIncomingAccum += dt;
-        if (app.aiIncomingAccum >= 4.2) {
+        if (app.aiIncomingAccum >= 5.8) {
           app.aiIncomingAccum = 0;
-          const pNeed = pickNeededPlayerPart();
-          const pool = getPoolByKey(cfg.pool);
-          const gift = pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool);
-          spawnBeltPart(gift, { xPct: 4, fromTag: 'AI' });
+          if (app.playerInputQueue.length < QUEUE_CAP) {
+            const pNeed = pickNeededPlayerPart();
+            const pool = getPoolByKey(cfg.pool);
+            const gift = pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool);
+            enqueuePlayerInput(gift, 'AI', 0);
+          }
         }
       } else if (app.mode === 'multi-dock') {
         const pool = app.readyUpWarmup ? LEVEL_1_PARTS : LEVEL_23_PARTS;
         app.spawnAccum += dt;
-        if (app.spawnAccum >= (app.readyUpWarmup ? 2.2 : 1.5)) {
-          app.spawnAccum = 0;
-          spawnBeltPart(pickBeltSpawnPart(pool), { xPct: 3 });
+        if (app.spawnAccum >= (app.readyUpWarmup ? 2.6 : 2.3)) {
+          if (app.playerInputQueue.length === 0 && canEnterBeltLeft()) {
+            app.spawnAccum = 0;
+            spawnBeltPart(pickBeltSpawnPart(pool), { xPct: 8 });
+          }
         }
         if (!app.readyUpWarmup) {
           app.aiIncomingAccum += dt;
-          if (app.aiIncomingAccum >= 4.0) {
+          if (app.aiIncomingAccum >= 5.5) {
             app.aiIncomingAccum = 0;
-            const sender = randChoice(app.teammates);
-            const pNeed = pickNeededPlayerPart();
-            spawnBeltPart(pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool), { xPct: 4, fromTag: sender.name });
+            if (app.playerInputQueue.length < QUEUE_CAP) {
+              const sender = randChoice(app.teammates);
+              const pNeed = pickNeededPlayerPart();
+              enqueuePlayerInput(pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool), sender.name, 0);
+            }
           }
         }
       }

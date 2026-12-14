@@ -60,9 +60,12 @@ Victory and failure combine **time pressure** with **shared team accountability*
 | Parameter | Level 1 Start Value | Scaling Logic |
 | :--- | :--- | :--- |
 | **Level Duration** | `60s` (Level 1) → `75s` (Levels 2–3) → `90s` (Levels 4+) | Tunable 60–90s standalone shifts. |
+| **Level Quota** | `4` Widgets (L1) → `5` (L2–3) → `6` (L4) | Calibrated to readable non-overlapping belt cadence. |
 | **Starting Integrity** | `100%` | Resets to `100%` at the start of every discrete level. |
-| **Base Belt Speed** | `10s` (End-to-End) | `+5%` speed increase per level. |
+| **Base Belt Speed** | `11.5s` (End-to-End) | `+5%` speed increase per level (`11.5s` → `10.5s` → `9.8s` → `9.0s`). |
+| **Part Spawn Cadence** | `2.5s` (L1) → `1.85s` (L4) | Enforces pixel-safe non-overlapping spacing (`partWidth + 18px` min gap, max 4 on mobile). |
 | **Intra-Level Accel** | `1.0x` steady → `1.2x` Final Crunch | Ramps linearly to `1.2x` during the final `20s` of each level. |
+| **Player Input Queue** | `3 Slots` per player / AI | Passed parts enter a FIFO buffer before feeding onto the belt; full queues reject new passes. |
 | **Blueprint Size** | `3 Slots` (Any-Order) | `+1 Slot` every 2 levels (L1–2: 3, L3–4: 4, L5+: 5). Always filled in any order. |
 | **Smart Director Bias** | ~65% cross-spawn rate | High share of each player's needed parts spawn on *other* belts to guarantee communication. |
 | **Part Pool Size** | ~12–15 high-contrast parts | Expands across levels toward full ~100-part pool (see Section 7). |
@@ -71,21 +74,24 @@ Victory and failure combine **time pressure** with **shared team accountability*
 
 ## 4. Multiplayer Interaction & Mobile Ergonomics (2–6 Players)
 
-### Direct Passing to Any Player
-Players can pass any held part directly to **any** teammate (1 to 5 possible recipients in a 2–6 player match).
+### Direct Passing & Player Input Queues
+Players can pass any held part directly to **any** teammate (1 to 5 possible recipients in a 2–6 player match), paced by a shared **Input Queue** system:
 
+* **Per-Player Input Queue (Capacity: 3):** Every player (and the Solo AI Partner) has a visible **3-slot FIFO Input Queue** for incoming parts passed from teammates.
+  * **Zero Belt Overlap:** Passed parts enter the recipient's Input Queue first and feed cleanly onto their conveyor belt one-by-one as soon as pixel-safe spacing opens up—preventing parts from ever stacking on top of each other.
+  * **Full-Queue Pass Lock (Natural Anti-Spam):** When a player's Input Queue reaches `3/3 FULL`, their Pass Dock target visibly locks (`FULL`) and **rejects incoming passes** until a queued part drains onto their belt. This naturally prevents spam-dumping junk onto teammates or the AI while creating urgent co-op callouts (*"Clear your queue, Sam—I have your green fireball!"*).
 * **Adaptive Pass Dock (1–5 Teammates):** Display teammate drop zones along a dedicated top bar or shallow arc above the conveyor belt, ordered consistently with the lobby/seating arrangement.
-  * Each target shows a **high-contrast color badge + short name/initials** so players can locate teammates peripherally without reading long labels.
+  * Each target shows a **high-contrast color badge + short name/initials + live 3-pip Input Queue meter** (`••◦` / `FULL`) so players can spot open vs. clogged teammates peripherally.
   * For 5–6 player lobbies (4–5 targets), keep touch targets generously spaced and avoid nesting buttons near the edges of the screen.
-* **Drag-and-Snap Targeting:** Picking up a part subtly enlarges the teammate drop zones. Dragging near a player triggers a magnetic snap highlight and light haptic click to prevent accidental mis-sends at high speed.
+* **Drag-and-Snap Targeting:** Picking up a part subtly enlarges available teammate drop zones (while keeping `FULL` targets locked). Dragging near an open player triggers a magnetic snap highlight and light haptic click.
 * **Chain of Custody:** Every passed part carries a `"From [Player]"` (or `"From AI"`) tag on arrival so recipients immediately know who sent it—enabling quick verbal corrections (*"Sam, wrong green one!"*) or direct forwarding to the right teammate.
 
 ### The "Ghost" Mechanic & Touch Feel
 * **Touch & Drag:** Lifting a part off the conveyor creates a transparent **Ghost** that continues riding the belt toward the trash chute.
 * **Thumb Occlusion Offset:** When held, the part shifts slightly **above the fingertip** (and scales up modestly) so the player's thumb never hides the abstract design while they describe it out loud.
 * **Trash Grace Period & Clutch Saves:** A held part is never trashed while held. Visually link the held part to its moving Ghost with a stretchy tether that pulses (with a light haptic tick) as the Ghost nears and crosses into the trash bin.
-  * Dragging the part into a valid blueprint slot or a teammate's pass zone **saves it**, even after its Ghost entered the bin.
-  * Releasing it over the bin or empty space after the Ghost hits the bin **trashes it** (triggering an Integrity hit if someone needed it).
+  * Dragging the part into a valid blueprint slot or an open teammate pass zone **saves it**, even after its Ghost entered the bin.
+  * Releasing it over the bin, a locked `FULL` queue, or empty space after the Ghost hits the bin **trashes it** (triggering an Integrity hit if someone needed it).
 
 ---
 
@@ -94,10 +100,11 @@ Solo Mode preserves the frantic communication loop by pairing the player with an
 
 ### AI Partner Logic
 * **Invisible Blueprint:** The AI's active blueprint is never displayed; the player relies entirely on the AI's callouts.
-* **Scannable Subjective Requests:** Because reading chat bubbles and scanning the belt compete for the same visual attention, AI messages use short, scannable keyword bursts with bolded descriptors (e.g., `NEED: pointy GREEN + fireball!`). Descriptors grow quirkier and more urgent in later levels.
+* **Color-Coded Scannable Requests:** Because reading chat bubbles and scanning the belt compete for the same visual attention, AI messages use short keyword bursts with **color-tinted keyword chips** matching the requested part's color family (`RED`, `BLUE`, `GREEN`, `YELLOW`) so players can parse the request peripherally in a fraction of a second. Descriptors still grow quirkier and more subjective in later levels.
+* **AI Input Queue (Capacity: 3):** Just like human teammates, the AI's `PASS TO AI` dock displays a 3-pip Input Queue. Correct passes process quickly; wrong passes clog a queue slot longer before bouncing back into your own Input Queue—preventing players from blindly flinging every belt item to the AI.
 * **Audio Mood Cues:** New requests, rising impatience, and correct/wrong deliveries trigger distinct audio chirps and avatar expressions so the player can *hear* status shifts without staring at the text box.
-* **AI Hand-Me-Downs & Reactions:** The AI passes parts onto the player's belt tagged `"From AI"`—a mix of parts the player needs and junk to trash. Passing the right part earns a snappy confirmation (*"YES! Locked it in!"*); passing the wrong part gets a comedic rejection (*"Uh, that's a blob—sending it back!"*).
-* **Clog & Integrity Stakes:** Ignoring AI requests causes the AI to bounce unclaimed parts back (risking belt clogs), and trashing a part the AI actively needs hits shared Factory Integrity just like in multiplayer.
+* **AI Hand-Me-Downs & Reactions:** The AI passes parts into the player's left-side Input Queue tagged `"From AI"`—a mix of parts the player needs and junk to trash. Passing the right part earns a snappy confirmation (*"YES! Locked it in!"*); passing the wrong part gets a comedic rejection (*"Uh, that's a blob—sending it back!"*).
+* **Clog & Integrity Stakes:** Ignoring AI requests causes the AI to bounce unclaimed parts back, and trashing a part the AI actively needs hits shared Factory Integrity just like in multiplayer.
 
 ---
 
