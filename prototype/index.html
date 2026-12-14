@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f1318" />
+  <title>Widget Relay — Mobile Prototype</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312161c'/%3E%3Cpolygon points='32,8 39,20 53,18 46,31 56,42 42,45 39,58 32,47 25,58 22,45 8,42 18,31 11,18 25,20' fill='%2310B981' stroke='%230f172a' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%230f172a'/%3E%3Cpolygon points='34,23 26,33 32,33 29,41 38,31 32,31' fill='%23fef08a'/%3E%3C/svg%3E" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: #0b0e13;
+      color: #f1f5f9;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    #app-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background-color: #12161c;
+      position: relative;
+      overflow: hidden;
+    }
+    @media (min-width: 640px) {
+      body:not(.is-fullscreen) {
+        padding: 12px;
+      }
+      body:not(.is-fullscreen) #app-shell {
+        max-width: 440px;
+        height: min(860px, calc(100dvh - 24px));
+        border-radius: 20px;
+        border: 2px solid #334155;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      }
+    }
+    body.is-fullscreen {
+      padding: 0 !important;
+    }
+    body.is-fullscreen #app-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      width: 100vw;
+      height: 100dvh;
+      max-width: 640px;
+      margin: 0 auto;
+      border-radius: 0;
+      border-left: 1px solid #1e293b;
+      border-right: 1px solid #1e293b;
+      border-top: 0;
+      border-bottom: 0;
+    }
+    .game-stage {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      position: relative;
+      overflow: hidden;
+      background-color: #181d24;
+      color: #f1f5f9;
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .conveyor-zone {
+      flex: 0 0 clamp(128px, 23dvh, 166px);
+    }
+    .conveyor-track {
+      background-color: #11151b;
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.045) 0px,
+        rgba(255, 255, 255, 0.045) 14px,
+        transparent 14px,
+        transparent 34px
+      );
+      background-size: 34px 100%;
+    }
+    .conveyor-track.jammed {
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(239, 68, 68, 0.2) 0px,
+        rgba(239, 68, 68, 0.2) 14px,
+        transparent 14px,
+        transparent 34px
+      );
+    }
+    .hazard-stripes {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f59e0b 0px,
+        #f59e0b 8px,
+        #181d24 8px,
+        #181d24 16px
+      );
+    }
+    .slot-neutral-ready {
+      border-color: #38bdf8 !important;
+      box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+    .pass-dock-grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+    }
+    @media (max-width: 349px) {
+      .pass-dock-grid-5 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .btn-active {
+      background-color: #0284c7 !important;
+      color: #ffffff !important;
+      border-color: #38bdf8 !important;
+    }
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .anim-shake {
+      animation: shakeX 0.32s ease-in-out;
+    }
+    @keyframes popFloat {
+      0% { opacity: 0; transform: translate(-50%, 6px) scale(0.88); }
+      20% { opacity: 1; transform: translate(-50%, -6px) scale(1.04); }
+      80% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -28px) scale(0.95); }
+    }
+    .toast-float {
+      animation: popFloat 1.15s ease-out forwards;
+      pointer-events: none;
+    }
+    @keyframes handBob {
+      0%, 100% { transform: translate(0, 0); opacity: 0.92; }
+      50% { transform: translate(0, 24px); opacity: 1; }
+    }
+    .hand-bob {
+      animation: handBob 1.1s ease-in-out infinite;
+    }
+    @keyframes pulseBorder {
+      0%, 100% { border-color: rgba(239, 68, 68, 0.95); }
+      50% { border-color: rgba(251, 191, 36, 0.95); }
+    }
+    .grace-pulse {
+      animation: pulseBorder 0.55s linear infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Global Colorblind-Safe Pattern Definitions (Rendered ONCE — zero duplicate SVG IDs) -->
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
+    <defs>
+      <pattern id="pat-vermilion" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="12" height="12" fill="#EF4444" />
+        <rect width="5" height="12" fill="#B91C1C" />
+        <rect x="5" width="2" height="12" fill="#FCA5A5" fill-opacity="0.45" />
+      </pattern>
+      <pattern id="pat-cobalt" width="14" height="14" patternUnits="userSpaceOnUse">
+        <rect width="14" height="14" fill="#2563EB" />
+        <circle cx="4" cy="4" r="2.2" fill="#93C5FD" fill-opacity="0.7" />
+        <circle cx="11" cy="11" r="2.2" fill="#1E3A8A" fill-opacity="0.85" />
+      </pattern>
+      <pattern id="pat-emerald" width="16" height="12" patternUnits="userSpaceOnUse">
+        <rect width="16" height="12" fill="#10B981" />
+        <path d="M0 4 Q4 1 8 4 T16 4" fill="none" stroke="#065F46" stroke-width="2.4" />
+        <path d="M0 10 Q4 7 8 10 T16 10" fill="none" stroke="#A7F3D0" stroke-width="1.6" stroke-opacity="0.6" />
+      </pattern>
+      <pattern id="pat-amber" width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="#F59E0B" />
+        <rect x="0" y="0" width="6" height="6" fill="#D97706" />
+        <rect x="6" y="6" width="6" height="6" fill="#FDE68A" fill-opacity="0.55" />
+      </pattern>
+    </defs>
+  </svg>
+
+  <div id="app-shell">
+    <!-- Compact Single-Row Top Toolbar (~42px) -->
+    <header class="shrink-0 bg-[#0f1319] border-b border-slate-800 px-2 py-1.5 relative z-40">
+      <div class="flex items-center justify-between gap-1.5">
+        <!-- 4 Mode Tabs -->
+        <nav aria-label="Prototype Modes" class="flex-1 grid grid-cols-4 gap-1 bg-[#181e27] p-0.5 rounded-lg border border-slate-700/80">
+          <button data-mode="first-shift" class="mode-tab py-1 px-1 rounded-md text-xs font-semibold text-center transition cursor-pointer">First</button>
+          <button data-mode="solo-shift" class="mode-tab py-1 px-1 rounded-md text-xs font-semibold text-center transition cursor-pointer">Solo</button>
+          <button data-mode="multi-dock" class="mode-tab py-1 px-1 rounded-md text-xs font-semibold text-center transition cursor-pointer">2–6P</button>
+          <button data-mode="catalog" class="mode-tab py-1 px-1 rounded-md text-xs font-semibold text-center transition cursor-pointer">Parts</button>
+        </nav>
+
+        <!-- Compact Settings & Top-Right Full Screen Buttons -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-settings" type="button" aria-label="Settings" aria-expanded="false" title="Settings" class="w-8 h-8 rounded-lg border border-slate-700 bg-[#181e27] text-slate-200 hover:border-slate-500 flex items-center justify-center text-sm cursor-pointer">
+            ⚙
+          </button>
+          <button id="btn-fullscreen" type="button" aria-label="Toggle Full Screen" aria-pressed="false" title="Enter Full Screen" class="h-8 px-2 rounded-lg border border-slate-700 bg-[#181e27] text-slate-100 hover:border-sky-400 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer">
+            <svg id="icon-fs-enter" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg id="icon-fs-exit" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span id="label-fs" class="hidden sm:inline">Full</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Inline Sub-Controls Strip (Solo Levels / 2-6P Selector) -->
+      <div id="sub-controls" class="hidden pt-1.5 text-xs text-slate-400 flex items-center justify-between gap-2"></div>
+
+      <!-- Floating Settings Popover -->
+      <div id="settings-popover" class="hidden absolute right-2 top-[44px] w-60 rounded-xl bg-[#1a202a] border border-slate-600 shadow-2xl p-3 space-y-2.5 z-50">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+          <span class="text-xs font-bold text-slate-100">Widget Relay Settings</span>
+          <span class="text-xs text-slate-400">v1.2</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-300">Sound Effects</span>
+          <button id="btn-sound" type="button" class="px-2.5 py-1 rounded-md border border-slate-600 bg-slate-800 text-xs font-semibold text-emerald-300 cursor-pointer">
+            ON
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs text-slate-300">Thumb Lift Offset</div>
+            <div class="text-xs text-slate-400 leading-tight">Offsets held part +46px</div>
+          </div>
+          <button id="btn-offset" type="button" class="px-2.5 py-1 rounded-md border border-slate-600 bg-slate-800 text-xs font-semibold text-sky-300 cursor-pointer">
+            ON
+          </button>
+        </div>
+        <div class="pt-1 border-t border-slate-700 flex items-center justify-between gap-2">
+          <button id="btn-pop-restart" type="button" class="w-full py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white cursor-pointer">
+            Restart Current Shift
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- PLAYABLE STAGE (First Shift / Solo Shift / 2-6P Dock) -->
+    <main id="play-stage" class="game-stage">
+
+      <!-- Top HUD (~44px) -->
+      <div class="px-3 py-1.5 bg-[#12161c] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 min-w-[74px]">
+          <span id="hud-timer" class="font-mono text-base font-bold tabular-nums text-slate-100">01:00</span>
+          <span id="hud-crunch" class="hidden px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50 text-xs font-bold">1.2x</span>
+        </div>
+
+        <div class="text-center min-w-0">
+          <div id="hud-quota" class="text-xs font-bold text-sky-300 tracking-wide truncate">L1 • 0/5</div>
+          <div id="hud-sublabel" class="text-xs text-slate-400 leading-none mt-0.5">QUOTA</div>
+        </div>
+
+        <div class="flex flex-col items-end min-w-[96px]">
+          <div class="flex items-center justify-between w-full text-xs font-semibold mb-0.5">
+            <span class="text-slate-400">INT</span>
+            <span id="hud-integrity-text" class="tabular-nums text-emerald-400">100%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hud-integrity-bar" class="h-full bg-emerald-500 transition-all duration-200" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upper Pass / Comms Zone -->
+      <div id="upper-zone" class="px-2.5 py-2 bg-[#1c222b] border-b border-slate-800 shrink-0 min-h-[92px] flex flex-col justify-center">
+        <!-- Dynamically populated for Solo/First Shift OR 2-6P Dock -->
+      </div>
+
+      <!-- Middle Conveyor Zone -->
+      <div id="conveyor-zone" class="conveyor-zone relative px-2 py-2 bg-[#14181f] border-b border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-slate-400 px-1 shrink-0">
+          <span id="belt-speed-label" class="font-mono text-xs text-slate-300">BELT: 1.0x</span>
+          <span id="belt-hint-label" class="text-xs text-slate-400 truncate ml-2">Drag UP to Pass • DOWN to Socket</span>
+        </div>
+
+        <!-- Conveyor + Left Shutter + Right Trash Chute -->
+        <div class="relative flex items-stretch flex-1 min-h-[96px] mt-1.5 rounded-xl overflow-hidden border border-slate-700/90 bg-[#11151b]">
+          <!-- Left Feed Shutter -->
+          <div class="w-3 bg-slate-800 border-r border-slate-600 flex flex-col justify-around py-2 shrink-0 z-10">
+            <span class="block w-full h-1 bg-slate-600"></span>
+            <span class="block w-full h-1 bg-slate-600"></span>
+            <span class="block w-full h-1 bg-slate-600"></span>
+          </div>
+
+          <!-- Belt Moving Surface -->
+          <div id="belt-surface" class="conveyor-track relative flex-1 h-full overflow-visible">
+            <!-- Moving belt items and Ghosts injected here -->
+          </div>
+
+          <!-- Right Trash Chute -->
+          <div id="trash-chute" class="w-[62px] sm:w-[70px] shrink-0 border-l-2 border-amber-500/80 bg-[#1d1914] flex flex-col items-center justify-between py-1.5 px-1 relative z-10 transition-colors">
+            <div class="w-full h-1.5 hazard-stripes rounded-sm"></div>
+            <div class="text-center">
+              <div id="trash-icon" class="text-base font-bold text-amber-400 leading-none">🗑</div>
+              <div id="trash-label" class="text-xs font-bold text-amber-300 mt-0.5 leading-tight">TRASH</div>
+            </div>
+            <div class="w-full h-1.5 hazard-stripes rounded-sm"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lower Blueprint Bench (Prime Thumb Zone — flex fills remaining viewport height) -->
+      <div id="blueprint-zone" class="flex-1 min-h-[146px] px-3 py-2 bg-[#1a2028] flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <h2 id="bp-title" class="text-xs font-bold uppercase tracking-wider text-slate-200 truncate">Active Blueprint</h2>
+            <p id="bp-subtitle" class="text-xs text-slate-400 truncate">Fill slots in any order</p>
+          </div>
+          <div id="clutch-badge" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 shrink-0">
+            Saves: 0
+          </div>
+        </div>
+
+        <!-- Blueprint Slots Container -->
+        <div id="blueprint-slots" class="flex-1 flex items-center justify-center gap-2.5 flex-wrap py-1">
+          <!-- Slots rendered dynamically -->
+        </div>
+
+        <!-- Compact Status & Restart Footer -->
+        <div class="pt-1.5 border-t border-slate-700/70 flex items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
+          <span id="stage-status-line" class="truncate text-slate-300">Ready on the line.</span>
+          <button id="btn-stage-restart" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200 shrink-0 cursor-pointer">
+            Restart
+          </button>
+        </div>
+      </div>
+
+      <!-- Floating Onboarding Hand Hint (Idle >= 3s in Beat 1) -->
+      <div id="hand-hint" class="hidden absolute pointer-events-none z-30 flex flex-col items-center">
+        <div class="px-2 py-0.5 rounded bg-sky-500 text-slate-950 text-xs font-bold shadow mb-1">Drag to slot!</div>
+        <div class="hand-bob text-2xl">👇</div>
+      </div>
+
+      <!-- SVG Tether Overlay Layer -->
+      <svg id="tether-svg" class="absolute inset-0 w-full h-full pointer-events-none z-30"></svg>
+
+      <!-- Floating Held Drag Layer -->
+      <div id="drag-layer" class="absolute inset-0 pointer-events-none z-40"></div>
+
+      <!-- Floating Event Toast Layer -->
+      <div id="toast-layer" class="absolute inset-0 pointer-events-none z-50"></div>
+
+      <!-- Shift Start / End Summary Overlay -->
+      <div id="stage-overlay" class="hidden absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-[330px] rounded-2xl bg-[#1f252f] border border-slate-600 p-4 text-center space-y-3 shadow-2xl">
+          <div id="overlay-badge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">SHIFT REPORT</div>
+          <h3 id="overlay-title" class="text-lg font-bold text-slate-100">Shift Complete!</h3>
+          <p id="overlay-desc" class="text-xs text-slate-300 leading-relaxed"></p>
+          <div id="overlay-stats" class="grid grid-cols-3 gap-2 pt-1"></div>
+          <div id="overlay-actions" class="flex items-center justify-center gap-2 pt-2"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 100-PART CATALOG & AI GRAMMAR INSPECTOR VIEW -->
+    <section id="catalog-stage" class="hidden flex-1 min-h-0 flex-col bg-[#181d24] text-slate-100 p-2.5 gap-2.5 overflow-hidden">
+      <div class="space-y-2 border-b border-slate-700 pb-2 shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-100">100-Part Matrix &amp; AI Grammar</h2>
+          <span id="catalog-count" class="text-xs font-mono text-sky-300">100 parts</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1">
+          <button data-pool="first" class="pool-btn py-1 px-1 rounded border border-slate-700 text-xs font-semibold cursor-pointer">First (6)</button>
+          <button data-pool="l1" class="pool-btn py-1 px-1 rounded border border-slate-700 text-xs font-semibold cursor-pointer">Lvl 1 (12)</button>
+          <button data-pool="l23" class="pool-btn py-1 px-1 rounded border border-slate-700 text-xs font-semibold cursor-pointer">L2–3 (36)</button>
+          <button data-pool="all" class="pool-btn py-1 px-1 rounded border border-slate-700 text-xs font-semibold cursor-pointer">All (100)</button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <select id="filter-shape" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200">
+            <option value="all">All Shapes</option>
+            <option value="spiky">Spiky</option>
+            <option value="pod">Pod</option>
+            <option value="hex">Hex</option>
+            <option value="fin">Fin</option>
+            <option value="ring">Ring</option>
+          </select>
+          <select id="filter-color" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200">
+            <option value="all">All Colors</option>
+            <option value="vermilion">Red (Stripe)</option>
+            <option value="cobalt">Blue (Dot)</option>
+            <option value="emerald">Green (Wave)</option>
+            <option value="amber">Yellow (Grid)</option>
+          </select>
+          <select id="filter-motif" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200">
+            <option value="all">All Motifs</option>
+            <option value="flame">Fireball</option>
+            <option value="eye">Eye</option>
+            <option value="bolt">Bolt</option>
+            <option value="spiral">Swirl</option>
+            <option value="fangs">Fangs</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Selected Part AI Grammar Preview Card -->
+      <div id="catalog-inspector" class="shrink-0 rounded-xl bg-[#202630] border border-slate-700 p-2 flex items-start gap-2.5">
+        <div id="inspector-svg" class="shrink-0 w-14 h-14 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center"></div>
+        <div class="flex-1 min-w-0 space-y-0.5 text-xs">
+          <div id="inspector-title" class="font-bold text-slate-100 truncate">Select any part</div>
+          <div id="inspector-tiers" class="space-y-0.5 text-xs text-slate-300 leading-snug"></div>
+        </div>
+      </div>
+
+      <!-- Scrollable Part Grid -->
+      <div id="catalog-grid" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-4 sm:grid-cols-5 gap-2 content-start pr-1"></div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. TAXONOMY & AI CALLOUT LEXICON
+  // =========================================================================
+  const SHAPES = ['spiky', 'pod', 'hex', 'fin', 'ring'];
+  const COLORS = ['vermilion', 'cobalt', 'emerald', 'amber'];
+  const MOTIFS = ['flame', 'eye', 'bolt', 'spiral', 'fangs'];
+
+  const LEXICON = {
+    shape: {
+      spiky: { t1: 'SPIKY', t2: 'pointy', t3: 'sawblade', t4: 'ouch-wheel' },
+      pod:   { t1: 'POD', t2: 'bean', t3: 'potato', t4: 'jellybean' },
+      hex:   { t1: 'HEX', t2: 'nut', t3: 'honeycomb', t4: 'lugnut' },
+      fin:   { t1: 'ROCKET', t2: 'arrow', t3: 'spaceship', t4: 'zoomer' },
+      ring:  { t1: 'RING', t2: 'donut', t3: 'horseshoe', t4: 'wrench-bite' }
+    },
+    color: {
+      vermilion: { t1: 'RED', t2: 'striped red', t3: 'hot sauce', t4: 'lava', label: 'Red (Striped)', hex: '#ef4444' },
+      cobalt:    { t1: 'BLUE', t2: 'dotted blue', t3: 'blueberry', t4: 'bubble-blue', label: 'Blue (Dotted)', hex: '#2563eb' },
+      emerald:   { t1: 'GREEN', t2: 'wavy green', t3: 'slime', t4: 'radioactive', label: 'Green (Wavy)', hex: '#10b981' },
+      amber:     { t1: 'YELLOW', t2: 'checker gold', t3: 'mustard', t4: 'cheese-grid', label: 'Yellow (Checker)', hex: '#f59e0b' }
+    },
+    motif: {
+      flame:  { t1: 'FIREBALL', t2: 'flame', t3: 'campfire', t4: 'arson' },
+      eye:    { t1: 'EYE', t2: 'eyeball', t3: 'cyclops', t4: 'creepy-stare' },
+      bolt:   { t1: 'BOLT', t2: 'zap', t3: 'thunder', t4: 'static' },
+      spiral: { t1: 'SWIRL', t2: 'vortex', t3: 'cinnamon roll', t4: 'dizzy-brain' },
+      fangs:  { t1: 'FANGS', t2: 'jaws', t3: 'shark mouth', t4: 'nom-nom' }
+    }
+  };
+
+  function makePart(shape, color, motif) {
+    return { id: `${shape}-${color}-${motif}`, shape, color, motif };
+  }
+
+  const ALL_100_PARTS = [];
+  for (const s of SHAPES) {
+    for (const c of COLORS) {
+      for (const m of MOTIFS) {
+        ALL_100_PARTS.push(makePart(s, c, m));
+      }
+    }
+  }
+
+  const FIRST_SHIFT_PARTS = [
+    makePart('pod', 'cobalt', 'bolt'),
+    makePart('hex', 'amber', 'eye'),
+    makePart('spiky', 'emerald', 'flame'),
+    makePart('ring', 'vermilion', 'spiral'),
+    makePart('fin', 'cobalt', 'spiral'),
+    makePart('pod', 'vermilion', 'fangs')
+  ];
+
+  const LEVEL_1_PARTS = [
+    makePart('pod', 'cobalt', 'bolt'),
+    makePart('hex', 'cobalt', 'eye'),
+    makePart('fin', 'cobalt', 'spiral'),
+    makePart('spiky', 'emerald', 'flame'),
+    makePart('pod', 'emerald', 'eye'),
+    makePart('ring', 'emerald', 'bolt'),
+    makePart('ring', 'vermilion', 'spiral'),
+    makePart('pod', 'vermilion', 'fangs'),
+    makePart('spiky', 'vermilion', 'bolt'),
+    makePart('hex', 'amber', 'eye'),
+    makePart('fin', 'amber', 'flame'),
+    makePart('ring', 'amber', 'fangs')
+  ];
+
+  const LEVEL_23_PARTS = ALL_100_PARTS.filter(p =>
+    ['spiky', 'pod', 'hex'].includes(p.shape) && ['flame', 'eye', 'bolt'].includes(p.motif)
+  );
+
+  function getPoolByKey(key) {
+    if (key === 'first') return FIRST_SHIFT_PARTS;
+    if (key === 'l1') return LEVEL_1_PARTS;
+    if (key === 'l23') return LEVEL_23_PARTS;
+    return ALL_100_PARTS;
+  }
+
+  function partsEqual(a, b) {
+    return !!a && !!b && a.shape === b.shape && a.color === b.color && a.motif === b.motif;
+  }
+
+  function formatCallout(part, tier, escalated = false) {
+    const s = LEXICON.shape[part.shape];
+    const c = LEXICON.color[part.color];
+    const m = LEXICON.motif[part.motif];
+    if (tier === 1) return `NEED: <strong>${s.t1} ${c.t1}</strong> + <strong>${m.t1}</strong>!`;
+    if (tier === 2) return `PASS: <strong>${s.t2} ${c.t2}</strong> w/ <strong>${m.t2}</strong>!`;
+    if (tier === 3) return `TOSS THE <strong>${c.t3.toUpperCase()} ${s.t3.toUpperCase()}</strong> (<strong>${m.t3}</strong>)!`;
+    if (!escalated) return `GIMME <strong>${c.t4.toUpperCase()} ${m.t4.toUpperCase()}</strong>!!`;
+    return `NO, THE <strong>${s.t3.toUpperCase()}</strong>! <strong>${s.t1} ${c.t1} ${m.t1}</strong>!!`;
+  }
+
+  function buildContrastiveRejection(sent, needed) {
+    const diffs = [];
+    if (sent.color !== needed.color) diffs.push(`That's ${LEXICON.color[sent.color].t1}`);
+    if (sent.shape !== needed.shape) diffs.push(`wrong shape (${LEXICON.shape[sent.shape].t2})`);
+    if (sent.motif !== needed.motif && diffs.length === 0) diffs.push(`that's ${LEXICON.motif[sent.motif].t2}`);
+    const needCue = `${LEXICON.shape[needed.shape].t1} ${LEXICON.color[needed.color].t1} + ${LEXICON.motif[needed.motif].t1}`;
+    return `${diffs[0] || 'Wrong piece'}—I need <strong>${needCue}</strong>!`;
+  }
+
+  // =========================================================================
+  // 2. PROCEDURAL SVG RENDERER (100 Parts + Patterns)
+  // =========================================================================
+  function getSilhouetteMarkup(shape, fillUrl) {
+    const common = `fill="${fillUrl}" stroke="#0f172a" stroke-width="4" stroke-linejoin="round"`;
+    if (shape === 'spiky') {
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const r = i % 2 === 0 ? 45 : 32;
+        const a = (i * Math.PI) / 8 - Math.PI / 2;
+        pts.push(`${(50 + r * Math.cos(a)).toFixed(1)},${(50 + r * Math.sin(a)).toFixed(1)}`);
+      }
+      return `<polygon points="${pts.join(' ')}" ${common} />`;
+    }
+    if (shape === 'pod') return `<rect x="8" y="21" width="84" height="58" rx="29" ${common} />`;
+    if (shape === 'hex') return `<polygon points="50,7 89,28.5 89,71.5 50,93 11,71.5 11,28.5" ${common} />`;
+    if (shape === 'fin') return `<path d="M50,6 L73,36 L91,74 L67,67 L58,90 L42,90 L33,67 L9,74 L27,36 Z" ${common} />`;
+    return `<path d="M77,17 A42,42 0 1,0 87,43 L68,43 A22,22 0 1,1 63,29 Z" ${common} />
+            <circle cx="50" cy="50" r="24" fill="#1e293b" stroke="#0f172a" stroke-width="2.5" />`;
+  }
+
+  function getMotifMarkup(motif) {
+    if (motif === 'flame') {
+      return `
+        <path d="M50,31 C56,38 62,43 61,53 C61,61 56,66 50,66 C44,66 39,61 39,53 C39,46 43,41 46,38 C46,42 48,43 50,31 Z" fill="#f97316" stroke="#fff7ed" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M50,43 C54,48 56,52 55,57 C54,61 52,63 50,63 C48,63 45,60 45,56 C45,52 48,48 50,43 Z" fill="#fef08a"/>
+      `;
+    }
+    if (motif === 'eye') {
+      return `
+        <path d="M32,50 Q50,34 68,50 Q50,66 32,50 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="50" cy="50" r="7.5" fill="#0ea5e9" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="50" cy="50" r="3.4" fill="#0f172a"/>
+        <circle cx="52.5" cy="47.5" r="1.6" fill="#ffffff"/>
+      `;
+    }
+    if (motif === 'bolt') {
+      return `<polygon points="54,31 38,52 49,52 44,69 62,47 51,47" fill="#fef08a" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>`;
+    }
+    if (motif === 'spiral') {
+      return `<path d="M50,50 m0,-2 a2,2 0 1,1 -2,2 a5,5 0 1,1 5,5 a9,9 0 1,1 -9,-9 a13,13 0 1,1 13,13" fill="none" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="round"/>`;
+    }
+    return `
+      <rect x="36" y="40" width="28" height="20" rx="5" fill="#7f1d1d" stroke="#f8fafc" stroke-width="1.6"/>
+      <polygon points="39,41 44,51 48,41" fill="#f8fafc"/>
+      <polygon points="52,41 56,51 61,41" fill="#f8fafc"/>
+      <polygon points="44,59 50,49 56,59" fill="#f8fafc"/>
+    `;
+  }
+
+  function renderPartSVG(part, sizePx = 54) {
+    const fillUrl = `url(#pat-${part.color})`;
+    const showMedallion = part.shape !== 'ring';
+    return `
+      <svg width="${sizePx}" height="${sizePx}" viewBox="0 0 100 100" class="block select-none pointer-events-none" aria-hidden="true">
+        ${getSilhouetteMarkup(part.shape, fillUrl)}
+        ${showMedallion ? `<circle cx="50" cy="50" r="21" fill="#0f172a" fill-opacity="0.86" stroke="#f8fafc" stroke-opacity="0.4" stroke-width="2" />` : ''}
+        ${getMotifMarkup(part.motif)}
+      </svg>
+    `;
+  }
+
+  // =========================================================================
+  // 3. SYNTHESIZED WEB AUDIO SFX & HAPTICS
+  // =========================================================================
+  function buzz(pattern) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch (_) {}
+  }
+
+  const sfx = (() => {
+    let ctx = null;
+    let enabled = true;
+
+    function ensureCtx() {
+      if (!enabled) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function tone(freq, dur, type = 'triangle', gainVal = 0.14, delay = 0, slideTo = null) {
+      const c = ensureCtx();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      g.gain.setValueAtTime(gainVal, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    return {
+      isEnabled: () => enabled,
+      toggle: () => { enabled = !enabled; return enabled; },
+      unlock: () => ensureCtx(),
+      pickup: () => { tone(420, 0.06, 'sine', 0.11, 0, 580); buzz(10); },
+      hover: () => { tone(640, 0.035, 'sine', 0.05); buzz(8); },
+      tick: () => { tone(880, 0.04, 'square', 0.04); buzz([12, 35, 12]); },
+      socket: () => { tone(240, 0.08, 'triangle', 0.18, 0, 110); tone(520, 0.09, 'sine', 0.12, 0.03); buzz(24); },
+      clutch: () => { tone(523, 0.09, 'triangle', 0.16, 0); tone(659, 0.1, 'triangle', 0.16, 0.06); tone(784, 0.15, 'sine', 0.18, 0.12); buzz([15, 25, 30]); },
+      pass: () => { tone(360, 0.11, 'sine', 0.12, 0, 740); buzz(16); },
+      wrong: () => { tone(155, 0.18, 'sawtooth', 0.13, 0, 105); buzz(45); },
+      complete: () => { tone(523, 0.1, 'triangle', 0.15, 0); tone(659, 0.1, 'triangle', 0.15, 0.08); tone(784, 0.16, 'triangle', 0.18, 0.16); buzz([25, 35, 45]); },
+      junk: () => tone(210, 0.06, 'sine', 0.06, 0, 150),
+      damage: () => { tone(190, 0.16, 'sawtooth', 0.16, 0, 120); tone(160, 0.22, 'sawtooth', 0.16, 0.12, 95); buzz([75, 40, 75]); },
+      jam: () => { tone(130, 0.1, 'square', 0.15, 0); tone(110, 0.12, 'square', 0.15, 0.09); tone(95, 0.18, 'sawtooth', 0.15, 0.18); buzz([40, 30, 40, 30, 40]); }
+    };
+  })();
+
+  // =========================================================================
+  // 4. GAME STATE & LEVEL CONFIGS
+  // =========================================================================
+  const SOLO_LEVELS = {
+    1: { level: 1, duration: 60, beltSec: 10.0, slots: 3, quota: 5, pool: 'l1', tier: 1, spawnInterval: 1.55 },
+    2: { level: 2, duration: 75, beltSec: 9.5,  slots: 3, quota: 6, pool: 'l23', tier: 2, spawnInterval: 1.50 },
+    3: { level: 3, duration: 75, beltSec: 9.0,  slots: 4, quota: 6, pool: 'l23', tier: 3, spawnInterval: 1.45 },
+    4: { level: 4, duration: 90, beltSec: 8.5,  slots: 4, quota: 7, pool: 'all', tier: 4, spawnInterval: 1.38 }
+  };
+
+  const TEAMMATES_ALL = [
+    { id: 'alx', initials: 'ALX', name: 'Alex', color: '#ef4444', bg: 'rgba(239,68,68,0.18)', border: '#ef4444' },
+    { id: 'may', initials: 'MAY', name: 'Maya', color: '#3b82f6', bg: 'rgba(59,130,246,0.18)', border: '#3b82f6' },
+    { id: 'sam', initials: 'SAM', name: 'Sam',  color: '#f59e0b', bg: 'rgba(245,158,11,0.18)', border: '#f59e0b' },
+    { id: 'jul', initials: 'JUL', name: 'Jules',color: '#14b8a6', bg: 'rgba(20,184,166,0.18)', border: '#14b8a6' },
+    { id: 'kai', initials: 'KAI', name: 'Kai',  color: '#84cc16', bg: 'rgba(132,204,22,0.18)', border: '#84cc16' }
+  ];
+
+  const app = {
+    mode: 'first-shift',
+    soloLevel: 1,
+    playerCount: 6,
+    readyUpWarmup: false,
+    touchOffsetEnabled: true,
+    catalogPool: 'all',
+    selectedPart: ALL_100_PARTS[2],
+
+    running: false,
+    ended: false,
+    elapsed: 0,
+    timeLeft: 60,
+    duration: 60,
+    beltBaseSec: 10,
+    beltSpeedMult: 1.0,
+    jamTimer: 0,
+    integrity: 100,
+    quotaDone: 0,
+    quotaTarget: 5,
+    clutchSaves: 0,
+    widgetsBuilt: 0,
+
+    slots: [],
+    beltItems: [],
+    nextUid: 1,
+    spawnAccum: 0,
+    aiIncomingAccum: 0,
+    lastInteractionTime: 0,
+
+    aiRequest: null,
+    aiReactionTimer: 0,
+    teammates: [],
+
+    firstBeat: 1,
+    beat2Step: 0,
+    beat3Step: 0,
+    beat3PassesDone: 0,
+
+    drag: null
+  };
+
+  // DOM refs
+  const elSubControls = document.getElementById('sub-controls');
+  const elPlayStage = document.getElementById('play-stage');
+  const elCatalogStage = document.getElementById('catalog-stage');
+  const elHudTimer = document.getElementById('hud-timer');
+  const elHudCrunch = document.getElementById('hud-crunch');
+  const elHudQuota = document.getElementById('hud-quota');
+  const elHudSublabel = document.getElementById('hud-sublabel');
+  const elHudIntText = document.getElementById('hud-integrity-text');
+  const elHudIntBar = document.getElementById('hud-integrity-bar');
+  const elUpperZone = document.getElementById('upper-zone');
+  const elBeltSurface = document.getElementById('belt-surface');
+  const elBeltSpeedLabel = document.getElementById('belt-speed-label');
+  const elBeltHintLabel = document.getElementById('belt-hint-label');
+  const elTrashChute = document.getElementById('trash-chute');
+  const elTrashLabel = document.getElementById('trash-label');
+  const elBpTitle = document.getElementById('bp-title');
+  const elBpSubtitle = document.getElementById('bp-subtitle');
+  const elBpSlots = document.getElementById('blueprint-slots');
+  const elClutchBadge = document.getElementById('clutch-badge');
+  const elStatusLine = document.getElementById('stage-status-line');
+  const elHandHint = document.getElementById('hand-hint');
+  const elTetherSvg = document.getElementById('tether-svg');
+  const elDragLayer = document.getElementById('drag-layer');
+  const elToastLayer = document.getElementById('toast-layer');
+  const elOverlay = document.getElementById('stage-overlay');
+  const elSettingsPop = document.getElementById('settings-popover');
+  const elBtnSettings = document.getElementById('btn-settings');
+
+  // =========================================================================
+  // 5. HELPERS & SMART DIRECTOR
+  // =========================================================================
+  function randChoice(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function formatMMSS(sec) {
+    if (sec === null || sec === undefined) return '--:--';
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function setStatus(msg) {
+    elStatusLine.textContent = msg;
+  }
+
+  function showToast(text, xPct = 50, yPct = 46, tone = 'sky') {
+    const colorMap = {
+      sky: 'bg-sky-500 text-slate-950 border-sky-300',
+      gold: 'bg-amber-400 text-slate-950 border-amber-200',
+      green: 'bg-emerald-500 text-slate-950 border-emerald-200',
+      red: 'bg-red-500 text-white border-red-300',
+      muted: 'bg-slate-700 text-slate-100 border-slate-500'
+    };
+    const div = document.createElement('div');
+    div.className = `toast-float absolute px-2.5 py-1 rounded-full border text-xs font-extrabold shadow-lg whitespace-nowrap ${colorMap[tone] || colorMap.sky}`;
+    div.style.left = `${xPct}%`;
+    div.style.top = `${yPct}%`;
+    div.textContent = text;
+    elToastLayer.appendChild(div);
+    setTimeout(() => div.remove(), 1150);
+  }
+
+  function isPartNeededByAnyone(part) {
+    if (app.slots.some(s => !s.filled && partsEqual(s.part, part))) return true;
+    if (app.mode === 'solo-shift' || (app.mode === 'first-shift' && app.firstBeat === 3)) {
+      if (app.aiRequest && partsEqual(app.aiRequest.part, part)) return true;
+    }
+    if (app.mode === 'multi-dock') {
+      if (app.teammates.some(t => t.needPart && !t.readyDone && partsEqual(t.needPart, part))) return true;
+    }
+    return false;
+  }
+
+  function pickNeededPlayerPart() {
+    const open = app.slots.filter(s => !s.filled);
+    return open.length ? randChoice(open).part : null;
+  }
+
+  function pickBeltSpawnPart(pool) {
+    const roll = Math.random();
+    if (app.mode === 'solo-shift') {
+      if (app.aiRequest && roll < 0.36) return app.aiRequest.part;
+      const pNeed = pickNeededPlayerPart();
+      if (pNeed && roll < 0.64) return pNeed;
+    } else if (app.mode === 'multi-dock') {
+      const needy = app.teammates.filter(t => t.needPart && !t.readyDone);
+      if (needy.length && roll < 0.58) return randChoice(needy).needPart;
+      const pNeed = pickNeededPlayerPart();
+      if (!app.readyUpWarmup && pNeed && roll < 0.78) return pNeed;
+    }
+    return randChoice(pool);
+  }
+
+  function dealBlueprint(slotCount, pool, fixedParts = null) {
+    app.slots = fixedParts
+      ? fixedParts.map(p => ({ part: p, filled: false }))
+      : Array.from({ length: slotCount }, () => ({ part: randChoice(pool), filled: false }));
+    renderBlueprintSlots();
+  }
+
+  function pickNewAIRequest(pool, tier, avoidPart = null) {
+    let part = randChoice(pool);
+    if (avoidPart && pool.length > 2) {
+      let guard = 0;
+      while (partsEqual(part, avoidPart) && guard++ < 8) part = randChoice(pool);
+    }
+    app.aiRequest = {
+      part,
+      tier,
+      startedAt: app.elapsed,
+      escalated: false,
+      mood: 'CALM',
+      reactionText: '',
+      reactionOk: true
+    };
+    renderUpperZone();
+  }
+
+  // =========================================================================
+  // 6. BELT ITEM SPAWNING & DOM RENDERING
+  // =========================================================================
+  function spawnBeltPart(part, opts = {}) {
+    if (app.beltItems.length >= 6 && !opts.force) return null;
+    const tooClose = app.beltItems.some(it => !it.held && it.xPct < 14);
+    if (tooClose && !opts.force) return null;
+
+    const uid = app.nextUid++;
+    const item = {
+      uid,
+      part,
+      xPct: opts.xPct ?? 2,
+      fromTag: opts.fromTag || null,
+      passCount: opts.passCount || 0,
+      held: false,
+      inTrash: false,
+      warnTicked: false,
+      speedScale: opts.speedScale || 1.0,
+      el: null,
+      ghostEl: null
+    };
+
+    const el = document.createElement('div');
+    el.className = 'belt-part absolute top-1/2 -translate-y-1/2 -translate-x-1/2 cursor-grab active:cursor-grabbing flex flex-col items-center justify-center touch-none z-20';
+    el.dataset.uid = String(uid);
+    el.style.left = `${item.xPct}%`;
+    el.innerHTML = buildBeltPartInnerHTML(item);
+    el.addEventListener('pointerdown', (e) => onPartPointerDown(e, uid));
+
+    const ghostEl = document.createElement('div');
+    ghostEl.className = 'hidden absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-xl border-2 border-dashed border-sky-400 bg-sky-400/15 flex items-center justify-center pointer-events-none z-10';
+    ghostEl.innerHTML = `<div class="opacity-45">${renderPartSVG(part, 44)}</div>`;
+
+    elBeltSurface.appendChild(ghostEl);
+    elBeltSurface.appendChild(el);
+    item.el = el;
+    item.ghostEl = ghostEl;
+    app.beltItems.push(item);
+    return item;
+  }
+
+  function buildBeltPartInnerHTML(item) {
+    const tagHTML = item.fromTag
+      ? `<span class="absolute -top-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-slate-900 border border-slate-500 text-xs font-bold text-sky-300 whitespace-nowrap shadow">From ${item.fromTag}</span>`
+      : '';
+    const hotHTML = item.passCount >= 3
+      ? `<span class="absolute -bottom-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-xs font-extrabold whitespace-nowrap shadow animate-pulse">HOT!</span>`
+      : '';
+    return `
+      <div class="relative w-[56px] h-[56px] rounded-xl bg-slate-800/95 border border-slate-600 shadow-md flex items-center justify-center hover:border-sky-400 transition-colors">
+        ${tagHTML}
+        ${renderPartSVG(item.part, 48)}
+        ${hotHTML}
+      </div>
+    `;
+  }
+
+  function removeBeltItem(uid) {
+    const idx = app.beltItems.findIndex(it => it.uid === uid);
+    if (idx === -1) return;
+    const item = app.beltItems[idx];
+    if (item.el) item.el.remove();
+    if (item.ghostEl) item.ghostEl.remove();
+    app.beltItems.splice(idx, 1);
+  }
+
+  function clearAllBeltItems() {
+    for (const it of app.beltItems) {
+      if (it.el) it.el.remove();
+      if (it.ghostEl) it.ghostEl.remove();
+    }
+    app.beltItems = [];
+  }
+
+  function renderBlueprintSlots() {
+    elBpSlots.innerHTML = '';
+    const count = app.slots.length;
+    const isFour = count === 4;
+    elBpSlots.className = isFour
+      ? 'flex-1 grid grid-cols-2 gap-2 place-items-center max-w-[184px] mx-auto py-0.5'
+      : 'flex-1 flex items-center justify-center gap-2.5 flex-wrap py-0.5';
+
+    app.slots.forEach((slot, idx) => {
+      const box = document.createElement('div');
+      box.dataset.slotIndex = String(idx);
+      box.className = `bp-slot relative w-[74px] h-[74px] sm:w-[80px] sm:h-[80px] rounded-xl border-2 flex items-center justify-center transition-all ${
+        slot.filled
+          ? 'bg-emerald-950/50 border-emerald-500 shadow-inner'
+          : 'bg-[#12161c] border-slate-600 border-dashed'
+      }`;
+      box.innerHTML = slot.filled
+        ? `${renderPartSVG(slot.part, 54)}<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-emerald-500 text-slate-950 text-xs font-extrabold flex items-center justify-center shadow">✓</span>`
+        : `<div class="opacity-65">${renderPartSVG(slot.part, 52)}</div>`;
+      elBpSlots.appendChild(box);
+    });
+  }
+
+  function renderUpperZone() {
+    if (app.mode === 'first-shift' && app.firstBeat < 3) {
+      const msg = app.firstBeat === 1
+        ? 'BEAT 1: Drag matching parts DOWN into your blueprint slots.'
+        : 'BEAT 2: Let junk trash safely — hold a needed part past the bin for a Clutch Save!';
+      elUpperZone.innerHTML = `
+        <div class="rounded-xl bg-[#141921] border border-slate-700 p-2.5 flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-lg bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-lg shrink-0">🛠️</div>
+          <div class="text-xs text-slate-200 leading-snug">
+            <div class="font-bold text-sky-300 uppercase tracking-wide mb-0.5">Solo Warm-Up</div>
+            <div>${msg}</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (app.mode === 'first-shift' || app.mode === 'solo-shift') {
+      const req = app.aiRequest;
+      const wait = req ? Math.max(0, app.elapsed - req.startedAt) : 0;
+      const patiencePct = Math.max(0, Math.min(100, 100 - (wait / 10) * 100));
+      const moodFace = !req ? '🤖' : (wait > 8 ? '😱' : wait > 4 ? '😰' : '🤖');
+      const moodLabel = !req ? 'IDLE' : (wait > 8 ? 'FRANTIC' : wait > 4 ? 'URGENT' : 'FOCUSED');
+      const moodColor = wait > 8 ? 'text-red-400' : wait > 4 ? 'text-amber-300' : 'text-emerald-400';
+      const barColor = wait > 8 ? 'bg-red-500' : wait > 4 ? 'bg-amber-400' : 'bg-emerald-500';
+
+      let calloutHTML = 'Standing by...';
+      if (req) {
+        if (app.aiReactionTimer > 0 && req.reactionText) {
+          calloutHTML = `<span class="${req.reactionOk ? 'text-emerald-300' : 'text-amber-300'}">${req.reactionText}</span>`;
+        } else {
+          calloutHTML = formatCallout(req.part, req.tier, req.escalated);
+        }
+      }
+
+      elUpperZone.innerHTML = `
+        <div class="flex items-stretch gap-2">
+          <div class="flex-1 min-w-0 rounded-xl bg-[#141921] border border-slate-700 p-2 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2 mb-0.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-base leading-none">${moodFace}</span>
+                <span class="text-xs font-bold text-slate-300">AI PARTNER</span>
+              </div>
+              <span class="text-xs font-bold ${moodColor}">${moodLabel}</span>
+            </div>
+            <div class="text-xs sm:text-sm text-slate-100 leading-snug min-h-[30px] flex items-center">
+              <span>${calloutHTML}</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+              <div class="h-full ${barColor} transition-all duration-150" style="width:${patiencePct.toFixed(0)}%"></div>
+            </div>
+          </div>
+          <div data-pass-id="ai" class="pass-target w-[82px] sm:w-[92px] shrink-0 rounded-xl border-2 border-dashed border-sky-500/70 bg-sky-500/10 flex flex-col items-center justify-center p-1.5 text-center transition-transform">
+            <span class="text-base leading-none">🤖</span>
+            <span class="text-xs font-extrabold text-sky-300 mt-1 leading-tight">PASS TO AI</span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const activeCallouts = app.teammates
+      .filter(t => t.needPart && !t.readyDone)
+      .map(t => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border" style="background:${t.bg};border-color:${t.border};color:#f8fafc;"><strong>${t.initials}:</strong> ${LEXICON.shape[t.needPart.shape].t2} ${LEXICON.color[t.needPart.color].t1} ${LEXICON.motif[t.needPart.motif].t2}</span>`)
+      .join(' ');
+
+    const gridClass = app.teammates.length === 5 ? 'pass-dock-grid-5' : 'grid gap-1.5';
+    const gridStyle = app.teammates.length === 5 ? '' : `grid-template-columns: repeat(${app.teammates.length}, minmax(0, 1fr));`;
+
+    const targetsHTML = app.teammates.map(t => {
+      const done = t.readyDone;
+      return `
+        <div data-pass-id="${t.id}" class="pass-target rounded-xl border-2 p-1 flex flex-col items-center justify-center min-h-[54px] text-center transition-transform"
+             style="background:${done ? 'rgba(16,185,129,0.18)' : t.bg}; border-color:${done ? '#10b981' : t.border};">
+          <span class="text-xs font-extrabold tracking-wide text-white leading-none">${t.initials}</span>
+          <span class="text-xs text-slate-200 mt-1 leading-none">${done ? 'READY ✓' : (t.needPart ? 'NEEDS' : 'OK')}</span>
+        </div>
+      `;
+    }).join('');
+
+    elUpperZone.innerHTML = `
+      <div class="space-y-1.5">
+        <div class="${gridClass}" style="${gridStyle}">
+          ${targetsHTML}
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 text-xs">
+          ${activeCallouts || '<span class="text-slate-400">Everyone is ready! Socket your piece!</span>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function updateHUD() {
+    elHudTimer.textContent = formatMMSS(app.mode === 'multi-dock' && app.readyUpWarmup ? null : app.timeLeft);
+    const inCrunch = app.timeLeft !== null && app.timeLeft <= 20 && app.mode === 'solo-shift';
+    elHudCrunch.classList.toggle('hidden', !inCrunch);
+    elHudTimer.className = `font-mono text-base font-bold tabular-nums ${
+      app.timeLeft !== null && app.timeLeft <= 10 ? 'text-red-400 animate-pulse' :
+      inCrunch ? 'text-amber-300' : 'text-slate-100'
+    }`;
+
+    if (app.mode === 'first-shift') {
+      elHudQuota.textContent = `ONBOARD • ${app.quotaDone}/${app.quotaTarget}`;
+      elHudSublabel.textContent = `BEAT ${app.firstBeat}/3`;
+    } else if (app.mode === 'solo-shift') {
+      elHudQuota.textContent = `L${app.soloLevel} • ${app.quotaDone}/${app.quotaTarget}`;
+      elHudSublabel.textContent = 'QUOTA';
+    } else {
+      elHudQuota.textContent = app.readyUpWarmup ? `READY-UP (${app.playerCount}P)` : `${app.playerCount}P • ${app.quotaDone}/${app.quotaTarget}`;
+      elHudSublabel.textContent = app.readyUpWarmup ? 'NO TIMER' : 'CO-OP';
+    }
+
+    const intVal = Math.max(0, Math.round(app.integrity));
+    elHudIntText.textContent = `${intVal}%`;
+    elHudIntBar.style.width = `${intVal}%`;
+    elHudIntText.className = `tabular-nums ${intVal <= 30 ? 'text-red-400' : intVal <= 60 ? 'text-amber-300' : 'text-emerald-400'}`;
+    elHudIntBar.className = `h-full transition-all duration-200 ${intVal <= 30 ? 'bg-red-500' : intVal <= 60 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+
+    elClutchBadge.textContent = `Saves: ${app.clutchSaves}`;
+    elBeltSpeedLabel.textContent = app.jamTimer > 0 ? 'BELT JAMMED!' : `BELT: ${app.beltSpeedMult.toFixed(2)}x`;
+  }
+
+  // =========================================================================
+  // 7. MODE INITIALIZERS
+  // =========================================================================
+  function startCurrentMode() {
+    clearAllBeltItems();
+    cancelActiveDrag();
+    elOverlay.classList.add('hidden');
+    elHandHint.classList.add('hidden');
+    app.running = true;
+    app.ended = false;
+    app.elapsed = 0;
+    app.integrity = 100;
+    app.quotaDone = 0;
+    app.clutchSaves = 0;
+    app.widgetsBuilt = 0;
+    app.jamTimer = 0;
+    app.beltSpeedMult = 1.0;
+    app.spawnAccum = 0;
+    app.aiIncomingAccum = 0;
+    app.aiReactionTimer = 0;
+    app.lastInteractionTime = 0;
+
+    if (app.mode === 'first-shift') {
+      app.duration = 60;
+      app.timeLeft = 60;
+      app.beltBaseSec = 13.0;
+      app.quotaTarget = 3;
+      app.firstBeat = 1;
+      app.beat2Step = 0;
+      app.beat3Step = 0;
+      app.beat3PassesDone = 0;
+      app.aiRequest = null;
+      elBpTitle.textContent = 'First Shift Widget';
+      elBpSubtitle.textContent = 'Drag matching parts from belt into slots';
+      elBeltHintLabel.textContent = 'Beat 1: Socket matching parts';
+      dealBlueprint(2, FIRST_SHIFT_PARTS, [FIRST_SHIFT_PARTS[0], FIRST_SHIFT_PARTS[1]]);
+      spawnBeltPart(FIRST_SHIFT_PARTS[0], { xPct: 24, force: true });
+      spawnBeltPart(FIRST_SHIFT_PARTS[1], { xPct: 54, force: true });
+      setStatus('Beat 1: Drag the matching parts down into your slots!');
+    } else if (app.mode === 'solo-shift') {
+      const cfg = SOLO_LEVELS[app.soloLevel];
+      app.duration = cfg.duration;
+      app.timeLeft = cfg.duration;
+      app.beltBaseSec = cfg.beltSec;
+      app.quotaTarget = cfg.quota;
+      const pool = getPoolByKey(cfg.pool);
+      elBpTitle.textContent = `Level ${cfg.level} Blueprint (${cfg.slots} Slots)`;
+      elBpSubtitle.textContent = 'Any order • Scan AI callouts above';
+      elBeltHintLabel.textContent = 'Drag UP to AI • DOWN to Slot';
+      dealBlueprint(cfg.slots, pool);
+      pickNewAIRequest(pool, cfg.tier);
+      spawnBeltPart(pickNeededPlayerPart() || randChoice(pool), { xPct: 16, force: true });
+      spawnBeltPart(app.aiRequest.part, { xPct: 46, force: true });
+      setStatus(`Level ${cfg.level}: Build ${cfg.quota} widgets & help your AI partner!`);
+    } else if (app.mode === 'multi-dock') {
+      const numTeammates = app.playerCount - 1;
+      app.teammates = TEAMMATES_ALL.slice(0, numTeammates).map(tm => ({
+        ...tm,
+        needPart: null,
+        readyDone: false
+      }));
+      const pool = app.readyUpWarmup ? LEVEL_1_PARTS : LEVEL_23_PARTS;
+      app.duration = app.readyUpWarmup ? null : 75;
+      app.timeLeft = app.readyUpWarmup ? null : 75;
+      app.beltBaseSec = app.readyUpWarmup ? 12.0 : 9.5;
+      app.quotaTarget = app.readyUpWarmup ? 1 : 5;
+      app.teammates.forEach(t => { t.needPart = randChoice(pool); });
+
+      if (app.readyUpWarmup) {
+        const myReadyPart = randChoice(pool);
+        elBpTitle.textContent = 'Ready-Up Blueprint (Phase B)';
+        elBpSubtitle.textContent = 'Pass teammates their Ready parts to receive yours!';
+        elBeltHintLabel.textContent = 'Zero pressure • Practice direct passes!';
+        dealBlueprint(1, pool, [myReadyPart]);
+        app.teammates.forEach((t, idx) => {
+          spawnBeltPart(t.needPart, { xPct: 12 + idx * 15, force: true });
+        });
+        setStatus('Ready-Up: Pass each teammate their requested part!');
+      } else {
+        elBpTitle.textContent = `${app.playerCount}-Player Dock Sandbox`;
+        elBpSubtitle.textContent = `Direct pass to ${numTeammates} teammate${numTeammates > 1 ? 's' : ''}`;
+        elBeltHintLabel.textContent = 'Match shoutouts to teammate colors!';
+        dealBlueprint(3, pool);
+        spawnBeltPart(app.teammates[0].needPart, { xPct: 18, force: true });
+        spawnBeltPart(app.slots[0].part, { xPct: 48, force: true });
+        setStatus(`Direct-Pass Sandbox (${app.playerCount}P): Watch teammate shoutouts!`);
+      }
+    }
+
+    renderUpperZone();
+    updateHUD();
+  }
+
+  function showEndOverlay(won, title, desc) {
+    app.running = false;
+    app.ended = true;
+    cancelActiveDrag();
+    const badge = document.getElementById('overlay-badge');
+    const titleEl = document.getElementById('overlay-title');
+    const descEl = document.getElementById('overlay-desc');
+    const statsEl = document.getElementById('overlay-stats');
+    const actionsEl = document.getElementById('overlay-actions');
+
+    badge.textContent = won ? 'SHIFT CLEARED' : 'SHIFT FAILED';
+    badge.className = `inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+      won ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-red-500/20 text-red-300 border-red-500/40'
+    }`;
+    titleEl.textContent = title;
+    descEl.textContent = desc;
+
+    statsEl.innerHTML = `
+      <div class="rounded-lg bg-slate-900 border border-slate-700 p-2">
+        <div class="text-xs text-slate-400">Widgets</div>
+        <div class="text-sm font-bold text-slate-100">${app.widgetsBuilt}</div>
+      </div>
+      <div class="rounded-lg bg-slate-900 border border-slate-700 p-2">
+        <div class="text-xs text-slate-400">Integrity</div>
+        <div class="text-sm font-bold text-emerald-400">${Math.max(0, Math.round(app.integrity))}%</div>
+      </div>
+      <div class="rounded-lg bg-slate-900 border border-slate-700 p-2">
+        <div class="text-xs text-slate-400">Clutch Saves</div>
+        <div class="text-sm font-bold text-amber-300">${app.clutchSaves}</div>
+      </div>
+    `;
+
+    actionsEl.innerHTML = '';
+    const retryBtn = document.createElement('button');
+    retryBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white cursor-pointer';
+    retryBtn.textContent = 'Play Again';
+    retryBtn.onclick = () => startCurrentMode();
+    actionsEl.appendChild(retryBtn);
+
+    if (won && app.mode === 'first-shift') {
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 cursor-pointer';
+      nextBtn.textContent = 'Start Solo Level 1';
+      nextBtn.onclick = () => switchMode('solo-shift');
+      actionsEl.appendChild(nextBtn);
+    } else if (won && app.mode === 'solo-shift' && app.soloLevel < 4) {
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 cursor-pointer';
+      nextBtn.textContent = `Next: Level ${app.soloLevel + 1}`;
+      nextBtn.onclick = () => {
+        app.soloLevel += 1;
+        renderSubControls();
+        startCurrentMode();
+      };
+      actionsEl.appendChild(nextBtn);
+    }
+
+    elOverlay.classList.remove('hidden');
+  }
+
+  // =========================================================================
+  // 8. DRAG, GHOST TETHER & RELEASE RESOLUTION
+  // =========================================================================
+  function getStageCoords(clientX, clientY) {
+    const r = elPlayStage.getBoundingClientRect();
+    return { x: clientX - r.left, y: clientY - r.top, rect: r };
+  }
+
+  function onPartPointerDown(e, uid) {
+    if (!app.running || app.drag) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    closeSettingsPopover();
+    sfx.unlock();
+
+    const item = app.beltItems.find(it => it.uid === uid);
+    if (!item || item.held) return;
+
+    app.lastInteractionTime = app.elapsed;
+    elHandHint.classList.add('hidden');
+    item.held = true;
+    item.el.classList.add('hidden');
+    item.ghostEl.classList.remove('hidden');
+    item.ghostEl.style.left = `${item.xPct}%`;
+
+    const useOffset = e.pointerType === 'touch' || app.touchOffsetEnabled;
+    const offsetY = useOffset ? -46 : -12;
+    const { x, y, rect } = getStageCoords(e.clientX, e.clientY);
+    const hx = Math.max(28, Math.min(rect.width - 28, x));
+    const hy = Math.max(28, Math.min(rect.height - 28, y + offsetY));
+
+    const dragEl = document.createElement('div');
+    dragEl.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center';
+    dragEl.style.left = `${hx}px`;
+    dragEl.style.top = `${hy}px`;
+    dragEl.innerHTML = `
+      <div class="relative w-[64px] h-[64px] rounded-xl bg-slate-800 border-2 border-sky-400 shadow-2xl flex items-center justify-center scale-110">
+        ${item.fromTag ? `<span class="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-slate-900 border border-sky-400 text-xs font-bold text-sky-300 whitespace-nowrap">From ${item.fromTag}</span>` : ''}
+        ${renderPartSVG(item.part, 54)}
+      </div>
+    `;
+    elDragLayer.appendChild(dragEl);
+
+    let thumbRing = null;
+    if (useOffset) {
+      thumbRing = document.createElement('div');
+      thumbRing.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none w-7 h-7 rounded-full border-2 border-sky-400/50 bg-sky-400/10';
+      thumbRing.style.left = `${x}px`;
+      thumbRing.style.top = `${y}px`;
+      elDragLayer.appendChild(thumbRing);
+    }
+
+    app.drag = {
+      uid,
+      pointerId: e.pointerId,
+      offsetY,
+      hx,
+      hy,
+      dragEl,
+      thumbRing,
+      lastHoverId: null
+    };
+
+    document.querySelectorAll('.bp-slot').forEach(slotEl => {
+      const idx = Number(slotEl.dataset.slotIndex);
+      if (!app.slots[idx]?.filled) slotEl.classList.add('slot-neutral-ready');
+    });
+    document.querySelectorAll('.pass-target').forEach(pt => pt.classList.add('scale-105'));
+
+    sfx.pickup();
+    updateDragVisuals();
+  }
+
+  function onGlobalPointerMove(e) {
+    if (!app.drag || e.pointerId !== app.drag.pointerId) return;
+    e.preventDefault();
+    const { x, y, rect } = getStageCoords(e.clientX, e.clientY);
+    app.drag.hx = Math.max(28, Math.min(rect.width - 28, x));
+    app.drag.hy = Math.max(28, Math.min(rect.height - 28, y + app.drag.offsetY));
+    app.drag.dragEl.style.left = `${app.drag.hx}px`;
+    app.drag.dragEl.style.top = `${app.drag.hy}px`;
+    if (app.drag.thumbRing) {
+      app.drag.thumbRing.style.left = `${x}px`;
+      app.drag.thumbRing.style.top = `${y}px`;
+    }
+    updateDragVisuals();
+  }
+
+  function findDropHit(hx, hy) {
+    const stageRect = elPlayStage.getBoundingClientRect();
+    const absX = stageRect.left + hx;
+    const absY = stageRect.top + hy;
+
+    const passEls = document.querySelectorAll('.pass-target');
+    for (const el of passEls) {
+      const r = el.getBoundingClientRect();
+      if (absX >= r.left - 12 && absX <= r.right + 12 && absY >= r.top - 12 && absY <= r.bottom + 12) {
+        return { type: 'pass', id: el.dataset.passId, el };
+      }
+    }
+
+    const slotEls = document.querySelectorAll('.bp-slot');
+    for (const el of slotEls) {
+      const r = el.getBoundingClientRect();
+      if (absX >= r.left - 10 && absX <= r.right + 10 && absY >= r.top - 10 && absY <= r.bottom + 10) {
+        return { type: 'slot', index: Number(el.dataset.slotIndex), el };
+      }
+    }
+
+    const tr = elTrashChute.getBoundingClientRect();
+    if (absX >= tr.left - 6 && absX <= tr.right + 6 && absY >= tr.top - 10 && absY <= tr.bottom + 10) {
+      return { type: 'trash', el: elTrashChute };
+    }
+
+    return null;
+  }
+
+  function updateDragVisuals() {
+    if (!app.drag) return;
+    const hit = findDropHit(app.drag.hx, app.drag.hy);
+    const hoverKey = hit ? `${hit.type}:${hit.id ?? hit.index ?? 'trash'}` : null;
+
+    document.querySelectorAll('.pass-target').forEach(el => {
+      el.style.transform = 'scale(1.05)';
+      el.style.boxShadow = '';
+    });
+    document.querySelectorAll('.bp-slot').forEach(el => {
+      el.style.transform = '';
+    });
+    elTrashChute.classList.remove('bg-red-950/70');
+
+    if (hit?.type === 'pass') {
+      hit.el.style.transform = 'scale(1.13)';
+      hit.el.style.boxShadow = '0 0 0 3px rgba(56, 189, 248, 0.85)';
+    } else if (hit?.type === 'slot' && !app.slots[hit.index]?.filled) {
+      hit.el.style.transform = 'scale(1.06)';
+    } else if (hit?.type === 'trash') {
+      elTrashChute.classList.add('bg-red-950/70');
+    }
+
+    if (hoverKey && hoverKey !== app.drag.lastHoverId) {
+      sfx.hover();
+    }
+    app.drag.lastHoverId = hoverKey;
+  }
+
+  function updateTetherSVG() {
+    elTetherSvg.innerHTML = '';
+    if (!app.drag) return;
+    const item = app.beltItems.find(it => it.uid === app.drag.uid);
+    if (!item || !item.ghostEl) return;
+
+    const stageRect = elPlayStage.getBoundingClientRect();
+    const gRect = item.ghostEl.getBoundingClientRect();
+    const gx = gRect.left + gRect.width / 2 - stageRect.left;
+    const gy = gRect.top + gRect.height / 2 - stageRect.top;
+    const hx = app.drag.hx;
+    const hy = app.drag.hy;
+
+    const p = item.xPct / 100;
+    const color = item.inTrash ? '#ef4444' : p >= 0.70 ? '#f59e0b' : '#38bdf8';
+    const mx = (gx + hx) / 2;
+    const my = Math.min(gy, hy) - 24;
+
+    elTetherSvg.innerHTML = `
+      <path d="M ${gx.toFixed(1)},${gy.toFixed(1)} Q ${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}"
+            fill="none" stroke="${color}" stroke-width="${item.inTrash ? 4.5 : 3}" stroke-dasharray="${item.inTrash ? '7 4' : 'none'}" stroke-linecap="round" opacity="0.9" />
+      <circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="6" fill="${color}" />
+    `;
+  }
+
+  function onGlobalPointerUp(e) {
+    if (!app.drag || e.pointerId !== app.drag.pointerId) return;
+    const item = app.beltItems.find(it => it.uid === app.drag.uid);
+    const hit = findDropHit(app.drag.hx, app.drag.hy);
+    cancelActiveDrag();
+
+    if (!item) return;
+
+    if (hit?.type === 'slot') {
+      handleSlotDrop(item, hit.index, hit.el);
+    } else if (hit?.type === 'pass') {
+      handlePassDrop(item, hit.id);
+    } else if (hit?.type === 'trash' || item.inTrash) {
+      handleTrashPart(item, hit?.type === 'trash' ? 'manual' : 'grace-drop');
+    } else {
+      returnToGhost(item);
+    }
+  }
+
+  function cancelActiveDrag() {
+    if (!app.drag) return;
+    if (app.drag.dragEl) app.drag.dragEl.remove();
+    if (app.drag.thumbRing) app.drag.thumbRing.remove();
+    app.drag = null;
+    elTetherSvg.innerHTML = '';
+    elTrashChute.classList.remove('bg-red-950/70', 'grace-pulse');
+    elTrashLabel.textContent = 'TRASH';
+    document.querySelectorAll('.bp-slot').forEach(el => {
+      el.classList.remove('slot-neutral-ready');
+      el.style.transform = '';
+    });
+    document.querySelectorAll('.pass-target').forEach(el => {
+      el.classList.remove('scale-105');
+      el.style.transform = '';
+      el.style.boxShadow = '';
+    });
+  }
+
+  function returnToGhost(item) {
+    item.held = false;
+    item.ghostEl.classList.add('hidden');
+    item.el.classList.remove('hidden');
+    item.el.style.left = `${item.xPct}%`;
+  }
+
+  function handleSlotDrop(item, slotIdx, slotEl) {
+    const slot = app.slots[slotIdx];
+    if (!slot || slot.filled) {
+      if (item.inTrash) handleTrashPart(item, 'grace-drop');
+      else returnToGhost(item);
+      return;
+    }
+
+    if (partsEqual(item.part, slot.part)) {
+      slot.filled = true;
+      const wasClutch = item.inTrash;
+      removeBeltItem(item.uid);
+      renderBlueprintSlots();
+      if (wasClutch) {
+        app.clutchSaves += 1;
+        sfx.clutch();
+        showToast('CLUTCH SAVE!', 50, 72, 'gold');
+        setStatus('Clutch Save! Saved a part after its Ghost crossed the bin!');
+      } else {
+        sfx.socket();
+        setStatus('Part socketed!');
+      }
+      checkBlueprintCompletion();
+    } else {
+      sfx.wrong();
+      if (slotEl) {
+        slotEl.classList.remove('anim-shake');
+        void slotEl.offsetWidth;
+        slotEl.classList.add('anim-shake');
+      }
+      showToast('Wrong Slot!', 50, 74, 'red');
+      setStatus('Wrong slot — check shape, pattern, and center icon.');
+      if (item.inTrash) handleTrashPart(item, 'grace-drop');
+      else returnToGhost(item);
+    }
+    updateHUD();
+  }
+
+  function checkBlueprintCompletion() {
+    if (!app.slots.every(s => s.filled)) return;
+    app.widgetsBuilt += 1;
+    app.quotaDone += 1;
+    sfx.complete();
+    showToast('WIDGET COMPLETE!', 50, 62, 'green');
+
+    if (app.mode === 'first-shift') {
+      if (app.firstBeat === 1) {
+        app.firstBeat = 2;
+        app.beat2Step = 0;
+        app.slots = [
+          { part: FIRST_SHIFT_PARTS[2], filled: true },
+          { part: FIRST_SHIFT_PARTS[3], filled: false }
+        ];
+        renderBlueprintSlots();
+        elBeltHintLabel.textContent = 'Beat 2: Let junk pass • Grab the needed part!';
+        setStatus('Beat 2: Watch the mismatched junk fall harmlessly into the bin!');
+        spawnBeltPart(FIRST_SHIFT_PARTS[5], { xPct: 58, force: true });
+        renderUpperZone();
+      } else if (app.firstBeat === 2) {
+        app.firstBeat = 3;
+        app.beat3Step = 1;
+        app.beat3PassesDone = 0;
+        elBeltHintLabel.textContent = 'Beat 3: Drag AI requests UP to Pass!';
+        dealBlueprint(2, FIRST_SHIFT_PARTS, [FIRST_SHIFT_PARTS[0], FIRST_SHIFT_PARTS[1]]);
+        app.aiRequest = {
+          part: FIRST_SHIFT_PARTS[4],
+          tier: 1,
+          startedAt: app.elapsed,
+          escalated: false,
+          mood: 'CALM',
+          reactionText: '',
+          reactionOk: true
+        };
+        spawnBeltPart(FIRST_SHIFT_PARTS[4], { xPct: 16, force: true });
+        spawnBeltPart(FIRST_SHIFT_PARTS[0], { xPct: 38, force: true });
+        setStatus('Beat 3: AI Partner joined! Pass the ROCKET BLUE + SWIRL up to AI.');
+        renderUpperZone();
+      } else if (app.quotaDone >= app.quotaTarget && app.beat3PassesDone >= 2) {
+        showEndOverlay(true, 'First Shift Complete!', 'You mastered socketing, Ghost Clutch Saves, and subjective AI callouts with zero rule walls.');
+      } else {
+        setStatus('Nice! Now finish passing the AI Partner its requested parts!');
+      }
+    } else if (app.mode === 'solo-shift') {
+      if (app.quotaDone >= app.quotaTarget) {
+        const cfg = SOLO_LEVELS[app.soloLevel];
+        showEndOverlay(true, `Level ${cfg.level} Cleared!`, `Built all ${cfg.quota} widgets before the shift timer ran out.`);
+      } else {
+        const cfg = SOLO_LEVELS[app.soloLevel];
+        dealBlueprint(cfg.slots, getPoolByKey(cfg.pool));
+      }
+    } else if (app.mode === 'multi-dock') {
+      if (app.readyUpWarmup) {
+        showEndOverlay(true, 'All Players Ready!', 'Everyone practiced direct passing, Chain-of-Custody tags, and verbal callouts.');
+      } else if (app.quotaDone >= app.quotaTarget) {
+        showEndOverlay(true, 'Co-op Quota Reached!', `Team shipped ${app.quotaTarget} widgets across ${app.playerCount} stations!`);
+      } else {
+        dealBlueprint(3, LEVEL_23_PARTS);
+      }
+    }
+    updateHUD();
+  }
+
+  function handlePassDrop(item, targetId) {
+    const wasClutch = item.inTrash;
+    if (wasClutch) {
+      app.clutchSaves += 1;
+      sfx.clutch();
+      showToast('CLUTCH PASS!', 50, 26, 'gold');
+    } else {
+      sfx.pass();
+    }
+
+    if (app.mode === 'first-shift' || app.mode === 'solo-shift') {
+      const req = app.aiRequest;
+      if (req && partsEqual(item.part, req.part)) {
+        removeBeltItem(item.uid);
+        req.reactionText = randChoice(['YES! Locked it in!', 'BOOM! Spot on!', 'CLUTCH! Thank you!']);
+        req.reactionOk = true;
+        app.aiReactionTimer = 1.1;
+        setStatus('AI got its part! Passing a useful piece back soon.');
+        renderUpperZone();
+
+        const pNeed = pickNeededPlayerPart();
+        if (pNeed) {
+          setTimeout(() => {
+            if (app.running) spawnBeltPart(pNeed, { xPct: 4, fromTag: 'AI', force: true });
+          }, 750);
+        }
+
+        if (app.mode === 'first-shift') {
+          app.beat3PassesDone += 1;
+          if (app.beat3PassesDone === 1) {
+            setTimeout(() => {
+              if (!app.running) return;
+              app.aiRequest = {
+                part: FIRST_SHIFT_PARTS[2],
+                tier: 3,
+                startedAt: app.elapsed,
+                escalated: false,
+                mood: 'CALM',
+                reactionText: '',
+                reactionOk: true
+              };
+              spawnBeltPart(FIRST_SHIFT_PARTS[2], { xPct: 10, force: true });
+              spawnBeltPart(FIRST_SHIFT_PARTS[1], { xPct: 26, fromTag: 'AI', force: true });
+              renderUpperZone();
+            }, 950);
+          } else if (app.beat3PassesDone >= 2 && app.quotaDone >= app.quotaTarget) {
+            setTimeout(() => {
+              if (app.running) {
+                showEndOverlay(true, 'First Shift Complete!', 'You mastered socketing, Ghost Clutch Saves, and subjective AI callouts with zero rule walls.');
+              }
+            }, 550);
+          } else {
+            app.aiRequest = null;
+            renderUpperZone();
+            setStatus('AI all set! Socket your final parts to finish First Shift!');
+          }
+        } else {
+          const cfg = SOLO_LEVELS[app.soloLevel];
+          setTimeout(() => {
+            if (app.running) pickNewAIRequest(getPoolByKey(cfg.pool), cfg.tier, req.part);
+          }, 1100);
+        }
+      } else {
+        const nextPasses = item.passCount + 1;
+        const partCopy = item.part;
+        removeBeltItem(item.uid);
+        sfx.wrong();
+
+        if (req) {
+          req.reactionText = buildContrastiveRejection(partCopy, req.part);
+          req.reactionOk = false;
+          app.aiReactionTimer = 1.9;
+          renderUpperZone();
+        }
+
+        if (nextPasses >= 4) {
+          triggerBeltJam();
+        } else {
+          setStatus(`AI bounced it back (${nextPasses}/3 bounces before Jam)!`);
+          setTimeout(() => {
+            if (app.running) spawnBeltPart(partCopy, { xPct: 4, fromTag: 'AI', passCount: nextPasses, force: true });
+          }, 550);
+        }
+      }
+      updateHUD();
+      return;
+    }
+
+    const tm = app.teammates.find(t => t.id === targetId);
+    if (!tm) {
+      returnToGhost(item);
+      return;
+    }
+
+    if (tm.needPart && !tm.readyDone && partsEqual(item.part, tm.needPart)) {
+      removeBeltItem(item.uid);
+      showToast(`Sent to ${tm.name}!`, 50, 26, 'green');
+      setStatus(`${tm.name} caught the right part!`);
+
+      if (app.readyUpWarmup) {
+        tm.readyDone = true;
+        const openSlot = app.slots.find(s => !s.filled);
+        const alreadyOnBelt = openSlot && app.beltItems.some(it => partsEqual(it.part, openSlot.part));
+        if (openSlot && !alreadyOnBelt) {
+          setTimeout(() => {
+            if (app.running) spawnBeltPart(openSlot.part, { xPct: 5, fromTag: tm.name, force: true });
+          }, 600);
+        }
+      } else {
+        tm.needPart = null;
+        setTimeout(() => {
+          if (app.running && app.mode === 'multi-dock') {
+            tm.needPart = randChoice(LEVEL_23_PARTS);
+            renderUpperZone();
+          }
+        }, 1200);
+      }
+      renderUpperZone();
+    } else {
+      const nextPasses = item.passCount + 1;
+      const partCopy = item.part;
+      removeBeltItem(item.uid);
+      sfx.wrong();
+      showToast(`${tm.name}: Wrong piece!`, 50, 26, 'amber');
+      if (nextPasses >= 4) {
+        triggerBeltJam();
+      } else {
+        setStatus(`${tm.name} sent it back! (${nextPasses}/3 before Hot Potato Jam)`);
+        setTimeout(() => {
+          if (app.running) spawnBeltPart(partCopy, { xPct: 4, fromTag: tm.name, passCount: nextPasses, force: true });
+        }, 550);
+      }
+    }
+    updateHUD();
+  }
+
+  function triggerBeltJam() {
+    app.jamTimer = 1.4;
+    applyIntegrityDamage(10);
+    sfx.jam();
+    showToast('BELT JAM! -10%', 50, 44, 'red');
+    setStatus('Hot Potato Jam! Repeatedly bouncing unclaimed parts damages Integrity!');
+  }
+
+  function applyIntegrityDamage(amount) {
+    if (app.mode === 'first-shift' && app.firstBeat < 3) return;
+    if (app.mode === 'multi-dock' && app.readyUpWarmup) return;
+    app.integrity = Math.max(0, app.integrity - amount);
+    elPlayStage.classList.remove('anim-shake');
+    void elPlayStage.offsetWidth;
+    elPlayStage.classList.add('anim-shake');
+    if (app.integrity <= 0) {
+      sfx.damage();
+      showEndOverlay(false, 'Factory Meltdown!', 'Shared Factory Integrity hit 0% from trashed needed parts or belt jams.');
+    }
+    updateHUD();
+  }
+
+  function handleTrashPart(item) {
+    const part = item.part;
+    const wasNeeded = isPartNeededByAnyone(part);
+    removeBeltItem(item.uid);
+
+    if (app.mode === 'first-shift' && app.firstBeat === 2) {
+      if (!wasNeeded) {
+        sfx.junk();
+        showToast('SAFE JUNK • 0 DMG', 80, 46, 'muted');
+        setStatus('Junk trashed safely! Now grab the RED RING before it hits the bin...');
+        if (app.beat2Step === 0) {
+          app.beat2Step = 1;
+          setTimeout(() => {
+            if (app.running && app.firstBeat === 2) {
+              spawnBeltPart(FIRST_SHIFT_PARTS[3], { xPct: 68, speedScale: 0.55, force: true });
+              showToast('GRAB & HOLD PAST BIN!', 64, 34, 'sky');
+            }
+          }, 500);
+        }
+      } else {
+        sfx.junk();
+        setStatus('Missed it — spawning another! Hold it while its Ghost enters the bin.');
+        setTimeout(() => {
+          if (app.running && app.firstBeat === 2) {
+            spawnBeltPart(FIRST_SHIFT_PARTS[3], { xPct: 62, speedScale: 0.55, force: true });
+          }
+        }, 650);
+      }
+      return;
+    }
+
+    if (wasNeeded && !(app.mode === 'multi-dock' && app.readyUpWarmup)) {
+      sfx.damage();
+      showToast('NEEDED TRASHED! -15%', 74, 44, 'red');
+      setStatus('Ouch! Trashed a part someone needed (-15% Integrity).');
+      applyIntegrityDamage(15);
+    } else {
+      sfx.junk();
+      showToast('SAFE JUNK • 0 DMG', 78, 46, 'muted');
+      if (app.mode === 'multi-dock' && app.readyUpWarmup && wasNeeded) {
+        setTimeout(() => {
+          if (app.running && app.readyUpWarmup) spawnBeltPart(part, { xPct: 6, force: true });
+        }, 700);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 9. MAIN SIMULATION LOOP (60fps rAF)
+  // =========================================================================
+  let lastTs = performance.now();
+  let conveyorOffsetPx = 0;
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+
+    if (app.running && !app.ended && app.mode !== 'catalog') {
+      app.elapsed += dt;
+
+      if (app.timeLeft !== null) {
+        app.timeLeft = Math.max(0, app.timeLeft - dt);
+        if (app.mode === 'solo-shift' && app.timeLeft <= 20) {
+          const crunchProgress = (20 - app.timeLeft) / 20;
+          app.beltSpeedMult = 1.0 + 0.2 * crunchProgress;
+        } else {
+          app.beltSpeedMult = 1.0;
+        }
+        if (app.timeLeft <= 0) {
+          sfx.damage();
+          showEndOverlay(false, 'Missed Shipment!', `Shift timer hit 00:00 at ${app.quotaDone}/${app.quotaTarget} widgets.`);
+          updateHUD();
+          requestAnimationFrame(tick);
+          return;
+        }
+      }
+
+      if (app.jamTimer > 0) {
+        app.jamTimer = Math.max(0, app.jamTimer - dt);
+        elBeltSurface.classList.add('jammed');
+      } else {
+        elBeltSurface.classList.remove('jammed');
+      }
+
+      if (app.aiReactionTimer > 0) {
+        app.aiReactionTimer = Math.max(0, app.aiReactionTimer - dt);
+        if (app.aiReactionTimer === 0) renderUpperZone();
+      }
+      if (app.aiRequest && (app.mode === 'solo-shift' || (app.mode === 'first-shift' && app.firstBeat === 3))) {
+        const wait = app.elapsed - app.aiRequest.startedAt;
+        if (app.aiRequest.tier === 4 && !app.aiRequest.escalated && wait >= 4.0) {
+          app.aiRequest.escalated = true;
+          sfx.tick();
+          renderUpperZone();
+        } else if (Math.floor(wait) !== Math.floor(wait - dt)) {
+          renderUpperZone();
+        }
+      }
+
+      const effectiveSpeed = app.jamTimer > 0 ? 0.15 : app.beltSpeedMult;
+      const pctPerSec = (100 / app.beltBaseSec) * effectiveSpeed;
+      conveyorOffsetPx = (conveyorOffsetPx + dt * 42 * effectiveSpeed) % 34;
+      elBeltSurface.style.backgroundPosition = `${conveyorOffsetPx}px 0`;
+
+      let anyGrace = false;
+      const toTrash = [];
+      for (const item of app.beltItems) {
+        item.xPct += pctPerSec * item.speedScale * dt;
+        if (item.held) {
+          item.ghostEl.style.left = `${Math.min(104, item.xPct)}%`;
+          if (item.xPct >= 70 && !item.warnTicked) {
+            item.warnTicked = true;
+            sfx.tick();
+          }
+          if (item.xPct >= 95) {
+            item.inTrash = true;
+            anyGrace = true;
+          }
+        } else {
+          item.el.style.left = `${item.xPct}%`;
+          if (item.xPct >= 97) toTrash.push(item);
+        }
+      }
+
+      if (anyGrace) {
+        elTrashChute.classList.add('grace-pulse');
+        elTrashLabel.textContent = 'GRACE HOLD';
+      } else if (!app.drag) {
+        elTrashChute.classList.remove('grace-pulse');
+        elTrashLabel.textContent = 'TRASH';
+      }
+
+      for (const item of toTrash) handleTrashPart(item);
+
+      if (app.mode === 'first-shift') {
+        if (app.firstBeat === 1 && app.elapsed - app.lastInteractionTime >= 3.0) {
+          const targetItem = app.beltItems.find(it => !it.held && app.slots.some(s => !s.filled && partsEqual(s.part, it.part)));
+          if (targetItem) {
+            const stRect = elPlayStage.getBoundingClientRect();
+            const itRect = targetItem.el.getBoundingClientRect();
+            elHandHint.style.left = `${itRect.left + itRect.width / 2 - stRect.left - 34}px`;
+            elHandHint.style.top = `${itRect.top - stRect.top - 48}px`;
+            elHandHint.classList.remove('hidden');
+          }
+        }
+        if (app.beltItems.length === 0 && app.firstBeat === 1) {
+          const need = pickNeededPlayerPart();
+          if (need) spawnBeltPart(need, { xPct: 12, force: true });
+        } else if (app.beltItems.length < 2 && app.firstBeat === 3) {
+          app.spawnAccum += dt;
+          if (app.spawnAccum >= 1.6) {
+            app.spawnAccum = 0;
+            const part = app.aiRequest && Math.random() < 0.55 ? app.aiRequest.part : (pickNeededPlayerPart() || randChoice(FIRST_SHIFT_PARTS));
+            spawnBeltPart(part, { xPct: 3 });
+          }
+        }
+      } else if (app.mode === 'solo-shift') {
+        const cfg = SOLO_LEVELS[app.soloLevel];
+        app.spawnAccum += dt;
+        if (app.spawnAccum >= cfg.spawnInterval / effectiveSpeed) {
+          app.spawnAccum = 0;
+          spawnBeltPart(pickBeltSpawnPart(getPoolByKey(cfg.pool)), { xPct: 3 });
+        }
+        app.aiIncomingAccum += dt;
+        if (app.aiIncomingAccum >= 4.2) {
+          app.aiIncomingAccum = 0;
+          const pNeed = pickNeededPlayerPart();
+          const pool = getPoolByKey(cfg.pool);
+          const gift = pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool);
+          spawnBeltPart(gift, { xPct: 4, fromTag: 'AI' });
+        }
+      } else if (app.mode === 'multi-dock') {
+        const pool = app.readyUpWarmup ? LEVEL_1_PARTS : LEVEL_23_PARTS;
+        app.spawnAccum += dt;
+        if (app.spawnAccum >= (app.readyUpWarmup ? 2.2 : 1.5)) {
+          app.spawnAccum = 0;
+          spawnBeltPart(pickBeltSpawnPart(pool), { xPct: 3 });
+        }
+        if (!app.readyUpWarmup) {
+          app.aiIncomingAccum += dt;
+          if (app.aiIncomingAccum >= 4.0) {
+            app.aiIncomingAccum = 0;
+            const sender = randChoice(app.teammates);
+            const pNeed = pickNeededPlayerPart();
+            spawnBeltPart(pNeed && Math.random() < 0.65 ? pNeed : randChoice(pool), { xPct: 4, fromTag: sender.name });
+          }
+        }
+      }
+
+      updateTetherSVG();
+      updateHUD();
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  // =========================================================================
+  // 10. 100-PART CATALOG & INSPECTOR
+  // =========================================================================
+  function renderCatalog() {
+    const pool = getPoolByKey(app.catalogPool);
+    const fs = document.getElementById('filter-shape').value;
+    const fc = document.getElementById('filter-color').value;
+    const fm = document.getElementById('filter-motif').value;
+
+    const filtered = pool.filter(p =>
+      (fs === 'all' || p.shape === fs) &&
+      (fc === 'all' || p.color === fc) &&
+      (fm === 'all' || p.motif === fm)
+    );
+
+    document.getElementById('catalog-count').textContent = `${filtered.length} parts`;
+    const grid = document.getElementById('catalog-grid');
+    grid.innerHTML = '';
+
+    filtered.forEach(part => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSel = partsEqual(part, app.selectedPart);
+      btn.className = `rounded-xl p-1.5 border flex flex-col items-center justify-center transition cursor-pointer ${
+        isSel ? 'bg-sky-500/20 border-sky-400' : 'bg-[#202630] border-slate-700 hover:border-slate-500'
+      }`;
+      btn.innerHTML = renderPartSVG(part, 46);
+      btn.onclick = () => {
+        app.selectedPart = part;
+        renderInspector();
+        renderCatalog();
+      };
+      grid.appendChild(btn);
+    });
+
+    document.querySelectorAll('.pool-btn').forEach(b => {
+      const active = b.dataset.pool === app.catalogPool;
+      b.className = `pool-btn py-1 px-1 rounded border text-xs font-semibold cursor-pointer ${
+        active ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-800 text-slate-300 border-slate-700'
+      }`;
+    });
+  }
+
+  function renderInspector() {
+    const p = app.selectedPart;
+    document.getElementById('inspector-svg').innerHTML = renderPartSVG(p, 48);
+    document.getElementById('inspector-title').textContent =
+      `${LEXICON.shape[p.shape].t1} • ${LEXICON.color[p.color].label} • ${LEXICON.motif[p.motif].t1}`;
+    document.getElementById('inspector-tiers').innerHTML = `
+      <div><span class="text-emerald-300 font-bold">T1:</span> ${formatCallout(p, 1)}</div>
+      <div><span class="text-sky-300 font-bold">T2:</span> ${formatCallout(p, 2)}</div>
+      <div><span class="text-amber-300 font-bold">T3:</span> ${formatCallout(p, 3)}</div>
+      <div><span class="text-red-300 font-bold">T4:</span> ${formatCallout(p, 4, false)} → ${formatCallout(p, 4, true)}</div>
+    `;
+  }
+
+  // =========================================================================
+  // 11. NAVIGATION, SETTINGS POPOVER & FULLSCREEN
+  // =========================================================================
+  function closeSettingsPopover() {
+    elSettingsPop.classList.add('hidden');
+    elBtnSettings.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderSubControls() {
+    if (app.mode === 'solo-shift') {
+      elSubControls.classList.remove('hidden');
+      const btns = [1, 2, 3, 4].map(lvl => {
+        const active = app.soloLevel === lvl;
+        return `<button data-lvl="${lvl}" class="lvl-btn px-2 py-0.5 rounded border text-xs font-semibold cursor-pointer ${
+          active ? 'btn-active' : 'bg-[#181e27] border-slate-700 text-slate-300'
+        }">L${lvl}</button>`;
+      }).join('');
+      const cfg = SOLO_LEVELS[app.soloLevel];
+      elSubControls.innerHTML = `
+        <div class="flex items-center gap-1">${btns}</div>
+        <span class="truncate">${cfg.duration}s • ${cfg.slots} Slots • T${cfg.tier} AI</span>
+      `;
+      elSubControls.querySelectorAll('.lvl-btn').forEach(b => {
+        b.onclick = () => {
+          app.soloLevel = Number(b.dataset.lvl);
+          renderSubControls();
+          startCurrentMode();
+        };
+      });
+    } else if (app.mode === 'multi-dock') {
+      elSubControls.classList.remove('hidden');
+      const pBtns = [2, 3, 4, 5, 6].map(cnt => {
+        const active = app.playerCount === cnt;
+        return `<button data-pcnt="${cnt}" class="pcnt-btn px-1.5 py-0.5 rounded border text-xs font-semibold cursor-pointer ${
+          active ? 'btn-active' : 'bg-[#181e27] border-slate-700 text-slate-300'
+        }">${cnt}P</button>`;
+      }).join('');
+      elSubControls.innerHTML = `
+        <div class="flex items-center gap-1">${pBtns}</div>
+        <button id="btn-ready-toggle" type="button" class="px-2 py-0.5 rounded border text-xs font-semibold cursor-pointer shrink-0 ${
+          app.readyUpWarmup ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-[#181e27] border-slate-700 text-slate-200'
+        }">Ready-Up: ${app.readyUpWarmup ? 'ON' : 'OFF'}</button>
+      `;
+      elSubControls.querySelectorAll('.pcnt-btn').forEach(b => {
+        b.onclick = () => {
+          app.playerCount = Number(b.dataset.pcnt);
+          renderSubControls();
+          startCurrentMode();
+        };
+      });
+      document.getElementById('btn-ready-toggle').onclick = () => {
+        app.readyUpWarmup = !app.readyUpWarmup;
+        renderSubControls();
+        startCurrentMode();
+      };
+    } else {
+      elSubControls.classList.add('hidden');
+      elSubControls.innerHTML = '';
+    }
+  }
+
+  function switchMode(mode) {
+    app.mode = mode;
+    closeSettingsPopover();
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      const active = tab.dataset.mode === mode;
+      tab.className = `mode-tab py-1 px-1 rounded-md text-xs font-semibold text-center transition cursor-pointer ${
+        active ? 'btn-active shadow-sm' : 'text-slate-400 hover:text-slate-100'
+      }`;
+    });
+
+    const isCat = mode === 'catalog';
+    elPlayStage.classList.toggle('hidden', isCat);
+    elCatalogStage.classList.toggle('hidden', !isCat);
+    elCatalogStage.classList.toggle('flex', isCat);
+    renderSubControls();
+
+    if (isCat) {
+      app.running = false;
+      cancelActiveDrag();
+      renderInspector();
+      renderCatalog();
+    } else {
+      startCurrentMode();
+    }
+  }
+
+  document.querySelectorAll('.mode-tab').forEach(tab => {
+    tab.onclick = () => switchMode(tab.dataset.mode);
+  });
+
+  elBtnSettings.onclick = (e) => {
+    e.stopPropagation();
+    const isHidden = elSettingsPop.classList.toggle('hidden');
+    elBtnSettings.setAttribute('aria-expanded', String(!isHidden));
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!elSettingsPop.classList.contains('hidden') && !elSettingsPop.contains(e.target) && e.target !== elBtnSettings) {
+      closeSettingsPopover();
+    }
+  });
+
+  document.getElementById('btn-sound').onclick = (e) => {
+    const on = sfx.toggle();
+    e.currentTarget.textContent = on ? 'ON' : 'OFF';
+    e.currentTarget.className = `px-2.5 py-1 rounded-md border border-slate-600 bg-slate-800 text-xs font-semibold cursor-pointer ${on ? 'text-emerald-300' : 'text-slate-400'}`;
+  };
+
+  document.getElementById('btn-offset').onclick = (e) => {
+    app.touchOffsetEnabled = !app.touchOffsetEnabled;
+    e.currentTarget.textContent = app.touchOffsetEnabled ? 'ON' : 'OFF';
+    e.currentTarget.className = `px-2.5 py-1 rounded-md border border-slate-600 bg-slate-800 text-xs font-semibold cursor-pointer ${app.touchOffsetEnabled ? 'text-sky-300' : 'text-slate-400'}`;
+  };
+
+  document.getElementById('btn-pop-restart').onclick = () => {
+    closeSettingsPopover();
+    if (app.mode !== 'catalog') startCurrentMode();
+  };
+  document.getElementById('btn-stage-restart').onclick = () => startCurrentMode();
+
+  // Fullscreen toggle (native Fullscreen API + seamless viewport-fill fallback)
+  const elBtnFs = document.getElementById('btn-fullscreen');
+  const elIconFsEnter = document.getElementById('icon-fs-enter');
+  const elIconFsExit = document.getElementById('icon-fs-exit');
+  const elLabelFs = document.getElementById('label-fs');
+  let cssFullscreen = false;
+  let enteredNativeFullscreen = false;
+  let nativeEnteredAt = 0;
+
+  function isAnyFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || cssFullscreen);
+  }
+
+  function syncFullscreenUI() {
+    const active = isAnyFullscreen();
+    document.body.classList.toggle('is-fullscreen', active);
+    elIconFsEnter.classList.toggle('hidden', active);
+    elIconFsExit.classList.toggle('hidden', !active);
+    elLabelFs.textContent = active ? 'Exit' : 'Full';
+    elBtnFs.title = active ? 'Exit Full Screen (Esc)' : 'Enter Full Screen';
+    elBtnFs.setAttribute('aria-pressed', String(active));
+  }
+
+  function toggleFullscreen() {
+    closeSettingsPopover();
+    if (isAnyFullscreen()) {
+      cssFullscreen = false;
+      enteredNativeFullscreen = false;
+      syncFullscreenUI();
+      if (document.fullscreenElement && document.exitFullscreen) {
+        try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (_) {}
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        try { Promise.resolve(document.webkitExitFullscreen()).catch(() => {}); } catch (_) {}
+      }
+      return;
+    }
+
+    cssFullscreen = true;
+    enteredNativeFullscreen = false;
+    syncFullscreenUI();
+
+    const target = document.documentElement;
+    const req = target.requestFullscreen || target.webkitRequestFullscreen;
+    if (req && document.fullscreenEnabled !== false) {
+      try { Promise.resolve(req.call(target)).catch(() => {}); } catch (_) {}
+    }
+  }
+
+  function onNativeFullscreenChange() {
+    const nativeEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (nativeEl) {
+      enteredNativeFullscreen = true;
+      nativeEnteredAt = performance.now();
+    } else if (enteredNativeFullscreen && performance.now() - nativeEnteredAt > 400) {
+      cssFullscreen = false;
+      enteredNativeFullscreen = false;
+    }
+    syncFullscreenUI();
+  }
+
+  elBtnFs.onclick = () => toggleFullscreen();
+  document.addEventListener('fullscreenchange', onNativeFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onNativeFullscreenChange);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cssFullscreen && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+      cssFullscreen = false;
+      enteredNativeFullscreen = false;
+      syncFullscreenUI();
+    }
+  });
+
+  document.querySelectorAll('.pool-btn').forEach(b => {
+    b.onclick = () => {
+      app.catalogPool = b.dataset.pool;
+      renderCatalog();
+    };
+  });
+  ['filter-shape', 'filter-color', 'filter-motif'].forEach(id => {
+    document.getElementById(id).onchange = () => renderCatalog();
+  });
+
+  window.addEventListener('pointermove', onGlobalPointerMove, { passive: false });
+  window.addEventListener('pointerup', onGlobalPointerUp);
+  window.addEventListener('pointercancel', onGlobalPointerUp);
+
+  switchMode('first-shift');
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
